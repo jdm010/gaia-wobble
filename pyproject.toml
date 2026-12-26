@@ -1,0 +1,29 @@
+[project]
+name = "gaia-wobble"
+version = "1.0.0"
+description = "Simulate and classify stellar wobbles on Gaia DR4 observing schedules"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["numpy==2.5.5", "scipy==1.18.1", "torch==2.16.0"]
+
+[project.optional-dependencies]
+dev = ["ruff"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["gaia_wobble"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_fusion.py" = ["E402"]  # thread limits must be set before importing numpy

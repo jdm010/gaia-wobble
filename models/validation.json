@@ -1,0 +1,17 @@
+{
+  "peak": {
+    "accuracy": 0.915,
+    "recall": 0.864,
+    "falsePositive": 0.034
+  },
+  "transformer": {
+    "accuracy": 0.899,
+    "recall": 0.876,
+    "falsePositive": 0.078
+  },
+  "mlp": {
+    "accuracy": 0.912,
+    "recall": 0.852,
+    "falsePositive": 0.028
+  }
+}
