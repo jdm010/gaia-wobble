@@ -3,9 +3,9 @@ const horizon = 2009;
 const percent = (x) => (100 * x).toFixed(1) + '%';
 const { raw, calibrated: adjusted, peak } = calibration;
 $('reliability').textContent =
-  'On 1,200 independent simulations, adjusting scores and using a ' +
+  'On 1,200 independent simulations, adjusting scores with a ' +
   calibration.threshold.toFixed(3) +
-  ' decision threshold reduced false alarms from ' +
+  ' threshold reduced false alarms from ' +
   percent(raw.fpr) +
   ' to ' +
   percent(adjusted.fpr) +
@@ -15,9 +15,9 @@ $('reliability').textContent =
   percent(adjusted.recall) +
   '. Overall accuracy was ' +
   percent(adjusted.accuracy) +
-  ' vs ' +
+  ', against ' +
   percent(peak.accuracy) +
-  ' for a simple peak threshold.';
+  ' for a periodogram peak threshold.';
 for (const opt of [...$('target').options].slice(0, clouds.length)) {
   $('planTarget').add(new Option(opt.text));
 }
@@ -41,8 +41,8 @@ function showPlan() {
       return '<circle cx="' + X(day) + '" cy="' + Y(point[1]) + '" r="5" fill="#b5480f"/>';
     })
     .join('');
-  $('gain').innerHTML = `<g font-size="13" fill="#5c5c58" font-family="system-ui, sans-serif">
-    <path stroke="#d9d9d4" d="M40 24H630M40 72H630M40 119H630"/>
+  $('gain').innerHTML = `<g font-size="13" fill="#62625c" font-family="system-ui, sans-serif">
+    <path stroke="#d8d8d2" d="M40 24H630M40 72H630M40 119H630"/>
     <text x="0" y="29">${max.toFixed(2)}</text><text x="15" y="122">0</text>
     <text x="40" y="141">+0 d</text><text x="315" y="141">+365 d</text><text x="588" y="141">+730 d</text>
     <polyline fill="none" stroke="#1f5f99" stroke-width="2" points="${path}"/>${marks}</g>`;
@@ -61,8 +61,8 @@ function showPlan() {
     const scale =
       (0.43 * Math.min(w, h)) /
       Math.max(noise, ...points.map(([u, v]) => Math.hypot(u - x, v - y)));
-    line(c, 0, h / 2, w, h / 2, '#d9d9d4');
-    line(c, w / 2, 0, w / 2, h, '#d9d9d4');
+    line(c, 0, h / 2, w, h / 2, '#d8d8d2');
+    line(c, w / 2, 0, w / 2, h, '#d8d8d2');
     for (const [u, v] of points)
       dot(c, w / 2 + (u - x) * scale, h / 2 - (v - y) * scale, 2, '#1f5f9991');
     c.strokeStyle = orange;
@@ -74,20 +74,16 @@ function showPlan() {
     $('visitDetail').textContent =
       'Dots show possible positions before new measurements. The orange circle shows one axis of noise (' +
       noise +
-      ' mas). Gains account for previously selected visits in priority order.';
+      ' mas). Gains account for earlier picks in order.';
   }
   for (const [i, visit] of plan.visits.entries()) {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.textContent = i + 1 + ': +' + (visit.day - horizon) + ' d';
     btn.onclick = () => select(btn, visit);
     picks.append(btn);
   }
   picks.firstChild.click();
 }
-$('schedule').onclick = () => {
-  const idx = $('target').selectedIndex;
-  $('planTarget').selectedIndex = !lab && !selected && idx < clouds.length ? idx : 0;
-  $('plan').showModal();
-  showPlan();
-};
 for (const id of ['budget', 'precision', 'planTarget']) $(id).onchange = showPlan;
+window.showPlan = showPlan;

@@ -2,9 +2,9 @@
 
 A star with a companion moves in a small orbit, and the Gaia space telescope can measure that motion. A dark planet and a pair of nearly equal stars can produce the same motion on the sky. This project measures which extra observations separate the two cases. It simulates both systems on real Gaia DR4 observing schedules and trains a small transformer to classify them.
 
-[Live demo](https://jdm010.github.io/gaia-wobble/)
+[Live results page](https://jdm010.github.io/gaia-wobble/)
 
-![Sensor comparison page: scores by sensor set, and one simulated orbit seen by four instruments](docs/images/sensors.png)
+![Gaia Wobble results page showing the title, summary and sensor comparison table with detection rates and planet vs binary AUC for six measurement sets](docs/images/sensors.png)
 
 ## Results
 

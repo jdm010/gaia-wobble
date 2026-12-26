@@ -26,41 +26,53 @@
      * ------------------------------------------------------------------ */
 
     const SUBSETS = ['A', 'AP', 'AV', 'APV', 'AVW', 'APVW'];
+    const SUBSET_LABELS = {
+      A: 'Position',
+      AP: 'Position, brightness',
+      AV: 'Position, velocity',
+      APV: 'Position, brightness, velocity',
+      AVW: 'Position, velocity, line width',
+      APVW: 'All four',
+    };
     const SENSORS = [
-      { key: 'A', name: 'Star position', status: 'always on', always: true },
+      { key: 'A', name: 'Position', status: 'always on', always: true },
       { key: 'P', name: 'Brightness', status: 'photometry' },
       { key: 'V', name: 'Velocity', status: 'radial velocity' },
-      { key: 'W', name: 'Line shape', status: 'needs velocity' },
+      { key: 'W', name: 'Line width', status: 'needs velocity' },
     ];
     const BACKGROUNDS = [
       {
         key: 'all',
         label: 'All',
         phrase: 'all backgrounds',
-        note: 'All backgrounds pooled. Every sensor mix is scored on the same simulated trials.',
+        note: 'All three backgrounds pooled on the same simulated stars.',
       },
       {
         key: 'quiet',
         label: 'Quiet',
         phrase: 'quiet backgrounds',
-        note: 'Quiet background: measurement noise only. Starspots, scan systematics and long orbits are switched off.',
+        note: 'Measurement noise only. Starspots and instrument errors are switched off.',
       },
       {
         key: 'activity',
         label: 'Activity',
         phrase: 'activity backgrounds',
-        note: 'Activity background: starspots rotate across the disc and shift the centre of light.',
+        note: 'Starspots rotate across the disc and shift the centre of light.',
       },
       {
         key: 'instrument',
         label: 'Instrument',
         phrase: 'instrument backgrounds',
-        note: 'Instrument background: scan-angle bias and sudden calibration jumps affect the position.',
+        note: 'Scan-angle bias and sudden calibration jumps affect the measured position.',
       },
     ];
     const METHODS = [
-      { key: 'network', label: 'Network', phrase: 'the network' },
-      { key: 'classical', label: 'Classical', phrase: 'the classical classifier' },
+      { key: 'network', label: 'Transformer', phrase: 'the transformer' },
+      {
+        key: 'classical',
+        label: 'Logistic regression',
+        phrase: 'logistic regression',
+      },
     ];
     const PANELS = [
       { key: 'residual', sensor: 'A', title: 'Along-scan residual', unit: 'mas' },
@@ -71,16 +83,7 @@
     const FPR_STEPS = [
       0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1,
     ];
-    const INST_COLORS = [
-      '#b5480f',
-      '#6a4c93',
-      '#2f7d6b',
-      '#1f5f99',
-      '#8a6d00',
-      '#9c2f55',
-      '#4d4d49',
-      '#3b7ea1',
-    ];
+    const INST_COLORS = ['#3a3a36', '#5a5068', '#2a6a5e', '#6e6a4a', '#4c5b6e', '#6d4b57'];
     const DASH = '\u2013';
     const TARGET_ALARM = 0.02;
 
@@ -166,7 +169,7 @@
         a = finite(lo),
         b = finite(hi);
       if (m != null) {
-        const base = fmtDecimal(m, 1) + ' Jupiters';
+        const base = fmtDecimal(m, 1) + ' Jupiter masses';
         if (a != null && b != null)
           return (
             base +
@@ -180,7 +183,10 @@
       }
       if (a != null && b != null)
         return (
-          fmtDecimal(Math.min(a, b), 1) + '\u2013' + fmtDecimal(Math.max(a, b), 1) + ' Jupiters'
+          fmtDecimal(Math.min(a, b), 1) +
+          '\u2013' +
+          fmtDecimal(Math.max(a, b), 1) +
+          ' Jupiter masses'
         );
       return DASH;
     }
@@ -238,11 +244,11 @@
     }
     function subsetPhrase(subset) {
       const t = togglesFromSubset(subset);
-      const words = ['star position'];
+      const words = ['position'];
       if (t.P) words.push('brightness');
       if (t.V) words.push('velocity');
-      if (t.W) words.push('line shape');
-      if (words.length === 1) return 'star position alone';
+      if (t.W) words.push('line width');
+      if (words.length === 1) return 'position alone';
       return joinWords(words);
     }
 
@@ -303,6 +309,16 @@
       }
       return max > 1.0000001 ? 100 : 1;
     }
+    function normalizeSubDetect(sub, divisor) {
+      const s = sub && typeof sub === 'object' ? sub : {};
+      const pos = count(s.pos);
+      let tp = count(s.tp);
+      let tpr = finite(s.tpr);
+      if (tpr != null) tpr = clamp01(tpr / divisor);
+      if (tpr == null && tp != null && pos) tpr = clamp01(tp / pos);
+      if (tp == null && tpr != null && pos != null) tp = Math.round(tpr * pos);
+      return { tp: tp, pos: pos, rate: tpr, ci: normCI(s.tpr_ci, divisor) };
+    }
     function normalizeRawCell(raw, divisor) {
       const d = divisor > 0 ? divisor : 1;
       const src = raw && typeof raw === 'object' ? raw : {};
@@ -334,6 +350,8 @@
       return {
         present: !!(raw && typeof raw === 'object'),
         found: { tp: tp, pos: pos, rate: tpr, ci: normCI(det.tpr_ci, d) },
+        foundPlanet: normalizeSubDetect(det.planet, d),
+        foundTwin: normalizeSubDetect(det.twin, d),
         alarm: { fp: fp, neg: neg, rate: fpr, ci: normCI(det.fpr_ci, d) },
         planet: call('planet_called'),
         twin: call('twin_called'),
@@ -384,18 +402,18 @@
       const method = metaFor(METHODS, s.method, { phrase: 'the ' + String(s.method || 'model') });
       const r = cell && cell.found && cell.alarm && cell.twin ? cell : normalizeRawCell(cell, 1);
       const head =
-        'In these simulations, ' +
+        'Simulated test, ' +
         method.phrase +
-        ' using ' +
+        ' with ' +
         subsetPhrase(subset) +
         ' on ' +
-        bg.phrase;
+        bg.phrase +
+        ':';
       const parts = [];
       if (r.found.rate != null) parts.push('finds ' + fmtPct(r.found.rate) + ' of companions');
-      if (r.alarm.rate != null)
-        parts.push('raises false alarms on ' + fmtPct(r.alarm.rate) + ' of lone stars');
-      if (r.twin.rate != null) parts.push('calls ' + fmtPct(r.twin.rate) + ' of binaries planets');
-      if (!parts.length) return head + ' has no result for this mix.';
+      if (r.alarm.rate != null) parts.push('flags ' + fmtPct(r.alarm.rate) + ' of single stars');
+      if (r.typingAuc != null) parts.push('planet vs binary AUC ' + fmtAuc(r.typingAuc));
+      if (!parts.length) return head + ' no result for this mix.';
       return head + ' ' + joinWords(parts) + '.';
     }
 
@@ -478,7 +496,7 @@
         period: finite(meta.period) != null ? fmtGrouped(meta.period, 2) + ' d' : DASH,
         mass:
           finite(meta.planet_mass_mjup) != null
-            ? fmtDecimal(meta.planet_mass_mjup, 2) + ' M_Jup'
+            ? fmtDecimal(meta.planet_mass_mjup, 2) + ' Jupiter masses'
             : DASH,
         distance: finite(meta.distance_pc) != null ? fmtDecimal(meta.distance_pc, 2) + ' pc' : DASH,
         light: light == null ? DASH : fmtDecimal(light <= 1.0000001 ? light * 100 : light, 2) + '%',
@@ -588,12 +606,12 @@
       const fit = j.joint && typeof j.joint === 'object' ? j.joint : {};
       return [
         {
-          label: 'Orbital period',
+          label: 'Period',
           value: finite(fit.period) != null ? fmtGrouped(fit.period, 0) + ' d' : DASH,
         },
         { label: 'Eccentricity', value: finite(fit.ecc) != null ? fmtDecimal(fit.ecc, 3) : DASH },
         {
-          label: 'Velocity semi-amplitude K',
+          label: 'Velocity amplitude',
           value: finite(fit.K) != null ? fmtDecimal(fit.K, 0) + ' m/s' : DASH,
         },
         {
@@ -601,6 +619,47 @@
           value: finite(fit.inclination) != null ? fmtDecimal(fit.inclination, 0) + '\u00b0' : DASH,
         },
         { label: 'Companion mass', value: fmtMass(fit.mass_mjup, fit.mass_lo, fit.mass_hi) },
+      ];
+    }
+    function jointComparisonRows(joint) {
+      const j = joint && typeof joint === 'object' ? joint : {};
+      const ast = j.astrometry && typeof j.astrometry === 'object' ? j.astrometry : {};
+      const rv = j.rv_fit && typeof j.rv_fit === 'object' ? j.rv_fit : {};
+      const fit = j.joint && typeof j.joint === 'object' ? j.joint : {};
+      return [
+        {
+          label: 'Period (d)',
+          astro: finite(ast.period) != null ? fmtGrouped(ast.period, 0) : DASH,
+          rv: finite(rv.period) != null ? fmtGrouped(rv.period, 0) : DASH,
+          joint: finite(fit.period) != null ? fmtGrouped(fit.period, 0) : DASH,
+        },
+        {
+          label: 'Eccentricity',
+          astro: finite(ast.ecc) != null ? fmtDecimal(ast.ecc, 2) : DASH,
+          rv: finite(rv.ecc) != null ? fmtDecimal(rv.ecc, 2) : DASH,
+          joint: finite(fit.ecc) != null ? fmtDecimal(fit.ecc, 2) : DASH,
+        },
+        {
+          label: 'Velocity amplitude (m/s)',
+          astro: finite(ast.K_pred_ms) != null ? fmtDecimal(ast.K_pred_ms, 0) : DASH,
+          rv: finite(rv.K_ms) != null ? fmtDecimal(rv.K_ms, 0) : DASH,
+          joint: finite(fit.K) != null ? fmtDecimal(fit.K, 0) : DASH,
+        },
+        {
+          label: 'Inclination',
+          astro:
+            finite(ast.inclination_deg) != null
+              ? fmtDecimal(ast.inclination_deg, 0) + '\u00b0'
+              : DASH,
+          rv: DASH,
+          joint: finite(fit.inclination) != null ? fmtDecimal(fit.inclination, 0) + '\u00b0' : DASH,
+        },
+        {
+          label: 'Companion mass',
+          astro: DASH,
+          rv: DASH,
+          joint: fmtMass(fit.mass_mjup, fit.mass_lo, fit.mass_hi),
+        },
       ];
     }
     function noteText(note) {
@@ -671,13 +730,207 @@
 
     /* -------------------------- svg builders -------------------------- */
 
+    function detectDotSVG(cell) {
+      const W = 205,
+        H = 22,
+        L = 6,
+        R = 46;
+      const plotW = W - L - R;
+      const cy = 11;
+      const sx = (v) => L + clamp01(v) * plotW;
+      let out =
+        '<svg class="inline-chart" viewBox="0 0 ' +
+        W +
+        ' ' +
+        H +
+        '" aria-hidden="true" focusable="false">';
+      out +=
+        '<line x1="' +
+        L +
+        '" y1="' +
+        cy +
+        '" x2="' +
+        (L + plotW) +
+        '" y2="' +
+        cy +
+        '" class="chart-axis-line"></line>';
+      const pr = cell.foundPlanet && cell.foundPlanet.rate != null ? cell.foundPlanet : null;
+      const tr = cell.foundTwin && cell.foundTwin.rate != null ? cell.foundTwin : null;
+      const pRate = pr ? pr.rate : cell.found.rate;
+      const tRate = tr ? tr.rate : null;
+      const ci = pr && pr.ci ? pr.ci : cell.found.ci;
+      if (pRate != null && ci) {
+        out +=
+          '<line x1="' +
+          round2(sx(ci[0])) +
+          '" y1="' +
+          cy +
+          '" x2="' +
+          round2(sx(ci[1])) +
+          '" y2="' +
+          cy +
+          '" class="chart-whisker"></line>';
+      }
+      if (tRate != null) {
+        out +=
+          '<circle cx="' +
+          round2(sx(tRate)) +
+          '" cy="' +
+          cy +
+          '" r="4.6" class="fusion-dot--twin"></circle>';
+      }
+      if (pRate != null) {
+        out +=
+          '<circle cx="' +
+          round2(sx(pRate)) +
+          '" cy="' +
+          cy +
+          '" r="3.4" class="fusion-dot--planet"></circle>';
+      }
+      const label = pRate == null ? DASH : fmtPct(pRate);
+      out +=
+        '<text x="' +
+        (L + plotW + 8) +
+        '" y="' +
+        (cy + 4) +
+        '" class="chart-val' +
+        (pRate == null ? ' chart-val--muted' : '') +
+        '">' +
+        esc(label) +
+        '</text>';
+      return out + '</svg>';
+    }
+
+    function detectHeaderAxisSVG() {
+      const W = 205,
+        H = 12,
+        L = 6,
+        R = 46;
+      const plotW = W - L - R;
+      const sx = (v) => L + v * plotW;
+      return (
+        '<svg class="inline-chart" viewBox="0 0 ' +
+        W +
+        ' ' +
+        H +
+        '" aria-hidden="true" focusable="false">' +
+        '<text x="' +
+        round2(sx(0)) +
+        '" y="10" text-anchor="start" class="chart-tick">0%</text>' +
+        '<text x="' +
+        round2(sx(0.5)) +
+        '" y="10" text-anchor="middle" class="chart-tick">50%</text>' +
+        '<text x="' +
+        round2(sx(1)) +
+        '" y="10" text-anchor="end" class="chart-tick">100%</text>' +
+        '</svg>'
+      );
+    }
+
+    function aucDotSVG(auc) {
+      const W = 162,
+        H = 22,
+        L = 8,
+        R = 44;
+      const plotW = W - L - R;
+      const cy = 11;
+      const sx = (v) => L + clamp01((v - 0.5) / 0.5) * plotW;
+      let out =
+        '<svg class="inline-chart" viewBox="0 0 ' +
+        W +
+        ' ' +
+        H +
+        '" aria-hidden="true" focusable="false">';
+      out +=
+        '<line x1="' +
+        L +
+        '" y1="' +
+        cy +
+        '" x2="' +
+        (L + plotW) +
+        '" y2="' +
+        cy +
+        '" class="chart-axis-line"></line>';
+      out +=
+        '<line x1="' +
+        L +
+        '" y1="' +
+        (cy - 6) +
+        '" x2="' +
+        L +
+        '" y2="' +
+        (cy + 6) +
+        '" class="chart-chance"></line>';
+      if (auc != null) {
+        const clamped = Math.max(0.5, Math.min(1, auc));
+        const x = round2(sx(clamped));
+        out +=
+          '<line x1="' +
+          L +
+          '" y1="' +
+          cy +
+          '" x2="' +
+          x +
+          '" y2="' +
+          cy +
+          '" stroke="' +
+          (clamped > 0.6 ? '#1b1b18' : '#8a8a82') +
+          '" stroke-width="2"></line>';
+        out +=
+          '<circle cx="' +
+          x +
+          '" cy="' +
+          cy +
+          '" r="3.6" fill="' +
+          (clamped > 0.6 ? '#1b1b18' : '#76766f') +
+          '"></circle>';
+      }
+      out +=
+        '<text x="' +
+        (L + plotW + 8) +
+        '" y="' +
+        (cy + 4) +
+        '" class="chart-val' +
+        (auc == null || auc <= 0.55 ? ' chart-val--muted' : '') +
+        '">' +
+        esc(fmtAuc(auc)) +
+        '</text>';
+      return out + '</svg>';
+    }
+
+    function aucHeaderAxisSVG() {
+      const W = 162,
+        H = 12,
+        L = 8,
+        R = 44;
+      const plotW = W - L - R;
+      const sx = (v) => L + ((v - 0.5) / 0.5) * plotW;
+      return (
+        '<svg class="inline-chart" viewBox="0 0 ' +
+        W +
+        ' ' +
+        H +
+        '" aria-hidden="true" focusable="false">' +
+        '<text x="' +
+        round2(sx(0.5)) +
+        '" y="10" text-anchor="start" class="chart-tick">0.5</text>' +
+        '<text x="' +
+        round2(sx(0.75)) +
+        '" y="10" text-anchor="middle" class="chart-tick">0.75</text>' +
+        '<text x="' +
+        round2(sx(1)) +
+        '" y="10" text-anchor="end" class="chart-tick">1.0</text>' +
+        '</svg>'
+      );
+    }
+
     function panelSVG(series, label) {
-      const W = 280,
-        H = 180,
-        L = 44,
-        R = 10,
-        T = 22,
-        B = 28;
+      const W = 260,
+        H = 185,
+        L = 40,
+        R = 8,
+        T = 20,
+        B = 26;
       const open =
         '<svg viewBox="0 0 ' +
         W +
@@ -722,14 +975,14 @@
           '" class="fusion-svg-grid"></line>';
         out +=
           '<text x="' +
-          (L - 6) +
+          (L - 5) +
           '" y="' +
-          round2(y + 4) +
+          round2(y + 3.5) +
           '" text-anchor="end" class="fusion-svg-tick">' +
           esc(tick.text) +
           '</text>';
       }
-      for (const tick of niceTicks(x0, x1, 4)) {
+      for (const tick of niceTicks(x0, x1, 3)) {
         const x = round2(sx(tick.value));
         if (x < L - 0.5 || x > W - R + 0.5) continue;
         out +=
@@ -758,25 +1011,15 @@
         '<line x1="' +
         L +
         '" y1="' +
-        T +
-        '" x2="' +
-        L +
-        '" y2="' +
-        (H - B) +
-        '" class="fusion-svg-zero"></line>';
-      out +=
-        '<line x1="' +
-        L +
-        '" y1="' +
         (H - B) +
         '" x2="' +
         (W - R) +
         '" y2="' +
         (H - B) +
         '" class="fusion-svg-zero"></line>';
-      out += '<text x="' + L + '" y="13" class="fusion-svg-unit">' + esc(series.unit) + '</text>';
+      out += '<text x="' + L + '" y="12" class="fusion-svg-unit">' + esc(series.unit) + '</text>';
       out +=
-        '<text x="' + (W - R) + '" y="13" text-anchor="end" class="fusion-svg-unit">Day</text>';
+        '<text x="' + (W - R) + '" y="12" text-anchor="end" class="fusion-svg-unit">Day</text>';
       for (const p of series.twin)
         out +=
           '<circle cx="' +
@@ -790,12 +1033,12 @@
           round2(sx(p[0])) +
           '" cy="' +
           round2(sy(p[1])) +
-          '" r="2.6" class="fusion-dot fusion-dot--planet"></circle>';
+          '" r="2.5" class="fusion-dot fusion-dot--planet"></circle>';
       return out + '</svg>';
     }
 
     function markerSVG(shape, color, cx, cy, r) {
-      const stroke = ' stroke="#f5f5f2" stroke-width="0.9"';
+      const stroke = ' stroke="#ffffff" stroke-width="0.9"';
       switch (shape % 4) {
         case 1:
           return (
@@ -807,7 +1050,7 @@
             round2(2 * r) +
             '" height="' +
             round2(2 * r) +
-            '" rx="0.7" fill="' +
+            '" rx="0.6" fill="' +
             color +
             '"' +
             stroke +
@@ -876,9 +1119,9 @@
 
     function jointPlotSVG(joint, width) {
       const info = jointSummary(joint);
-      const w = Math.max(280, Math.round(finite(width) || 720));
-      const h = w < 480 ? 270 : 330;
-      const M = { l: w < 480 ? 48 : 58, r: 14, t: 26, b: 38 };
+      const w = Math.max(280, Math.round(finite(width) || 640));
+      const h = w < 460 ? 250 : 300;
+      const M = { l: w < 460 ? 44 : 52, r: 10, t: 24, b: 34 };
       const curves = info.jointCurve.concat(info.astroCurve);
       if (!info.points.length && !curves.length) {
         return (
@@ -922,9 +1165,9 @@
         ' measurements with error bars';
       if (names) label += ' from ' + names;
       label += '.';
-      if (info.jointCurve.length) label += ' The joint-fit curve is solid mint.';
+      if (info.jointCurve.length) label += ' The joint-fit curve is solid green.';
       if (info.astroCurve.length)
-        label += ' The curve predicted from astrometry alone is dashed blue.';
+        label += ' The curve predicted from position data alone is dashed blue.';
       let out =
         '<svg viewBox="0 0 ' +
         w +
@@ -933,17 +1176,7 @@
         '" role="img" aria-label="' +
         esc(label) +
         '" focusable="false">';
-      out +=
-        '<rect x="' +
-        M.l +
-        '" y="' +
-        M.t +
-        '" width="' +
-        (w - M.l - M.r) +
-        '" height="' +
-        (h - M.t - M.b) +
-        '" fill="#f5f5f2"></rect>';
-      for (const tick of niceTicks(y0, y1, w < 480 ? 4 : 5)) {
+      for (const tick of niceTicks(y0, y1, w < 460 ? 4 : 5)) {
         const y = round2(sy(tick.value));
         if (y < M.t - 0.5 || y > h - M.b + 0.5) continue;
         out +=
@@ -965,7 +1198,7 @@
           esc(tick.text) +
           '</text>';
       }
-      for (const tick of niceTicks(x0, x1, w < 480 ? 4 : 7)) {
+      for (const tick of niceTicks(x0, x1, w < 460 ? 4 : 6)) {
         const x = round2(sx(tick.value));
         if (x < M.l - 0.5 || x > w - M.r + 0.5) continue;
         out +=
@@ -992,25 +1225,15 @@
         '<line x1="' +
         M.l +
         '" y1="' +
-        M.t +
-        '" x2="' +
-        M.l +
-        '" y2="' +
-        (h - M.b) +
-        '" class="fusion-svg-zero"></line>';
-      out +=
-        '<line x1="' +
-        M.l +
-        '" y1="' +
         (h - M.b) +
         '" x2="' +
         (w - M.r) +
         '" y2="' +
         (h - M.b) +
         '" class="fusion-svg-zero"></line>';
-      out += '<text x="' + M.l + '" y="17" class="fusion-svg-unit">Velocity (m/s)</text>';
+      out += '<text x="' + M.l + '" y="14" class="fusion-svg-unit">Velocity (m/s)</text>';
       out +=
-        '<text x="' + (w - M.r) + '" y="17" text-anchor="end" class="fusion-svg-unit">Day</text>';
+        '<text x="' + (w - M.r) + '" y="14" text-anchor="end" class="fusion-svg-unit">Day</text>';
       const path = (curve) =>
         'M' + curve.map((c) => round2(sx(c[0])) + ' ' + round2(sy(c[1]))).join(' L');
       if (info.astroCurve.length > 1)
@@ -1023,7 +1246,7 @@
           '<path d="' +
           path(info.jointCurve) +
           '" class="fusion-curve fusion-curve--joint"></path>';
-      const radius = w < 480 ? 3 : 3.4;
+      const radius = w < 460 ? 3 : 3.3;
       for (const p of info.points) {
         const inst = info.instruments.find((i) => i.name === p.inst) || info.instruments[0];
         const cx = round2(sx(p.t)),
@@ -1055,7 +1278,7 @@
             top +
             '" stroke="' +
             inst.color +
-            '" stroke-width="1.4" opacity="0.85"></line>';
+            '" stroke-width="1.2" opacity="0.85"></line>';
           out +=
             '<line x1="' +
             round2(cx - cap) +
@@ -1067,29 +1290,27 @@
             bot +
             '" stroke="' +
             inst.color +
-            '" stroke-width="1.4" opacity="0.85"></line>';
+            '" stroke-width="1.2" opacity="0.85"></line>';
         }
         out += markerSVG(inst.shape, inst.color, cx, cy, radius);
       }
       return out + '</svg>';
     }
 
-    /* -------------------------- the dialog ---------------------------- */
+    /* -------------------------- mount & boot -------------------------- */
 
     function boot() {
       if (typeof document === 'undefined') return null;
-      const button = document.getElementById('fusionButton');
-      const dialog = document.getElementById('fusionView');
-      if (!button || !dialog) return null;
-      if (dialog.__fusionApp) return dialog.__fusionApp;
+      const container = document.getElementById('fusionView');
+      if (!container) return null;
+      if (container.__fusionApp) return container.__fusionApp;
       const app = mount({
         document: document,
-        button: button,
-        dialog: dialog,
+        container: container,
         window: typeof window !== 'undefined' ? window : null,
       });
       try {
-        dialog.__fusionApp = app;
+        container.__fusionApp = app;
       } catch (err) {
         /* ignore */
       }
@@ -1097,154 +1318,34 @@
     }
 
     function mount(env) {
-      const doc = env.document,
-        button = env.button,
-        dialog = env.dialog,
-        win = env.window || null;
+      const doc = env.document;
+      const container = env.container || env.dialog;
+      const win = env.window || null;
       const getFusion =
         typeof env.getFusionReport === 'function' ? env.getFusionReport : readFusionReport;
       const getJoint =
         typeof env.getJointReport === 'function' ? env.getJointReport : readJointReport;
+
       const state = {
         results: null,
         examples: [],
+        precision: [],
         joint: null,
         divisor: 1,
         fpr: { max: 0.02, label: '2%' },
-        toggles: togglesFromSubset('A'),
+        toggles: togglesFromSubset('APVW'),
         background: 'all',
         method: 'network',
         exampleIndex: 0,
-        open: false,
       };
-      const previous = new Map();
 
-      const get = (id) => dialog.querySelector('#' + id);
-      const getMeta = (list, key) => metaFor(list, key);
+      const get = (id) => container.querySelector('#' + id);
 
-      /* ------------------------- bar animation ------------------------ */
-
-      function barInner(key, kind, value, ci, scale) {
-        if (value == null) {
-          previous.set(key + ':w', '0%');
-          previous.set(key + ':l', '0%');
-          return '';
-        }
-        const w = coord(value, scale);
-        let out =
-          '<span class="fusion-fill" data-bar="' +
-          esc(key) +
-          ':w" data-target="' +
-          w +
-          '" style="width:' +
-          (previous.get(key + ':w') || '0%') +
-          '"></span>';
-        if (ci) {
-          const left = coord(ci[0], scale);
-          const cw = coord(Math.max(0, ci[1] - ci[0]), scale);
-          const from = previous.get(key + ':l') || '0%';
-          out +=
-            '<span class="fusion-ci-band" data-bar="' +
-            esc(key) +
-            ':l" data-target="' +
-            left +
-            '" style="left:' +
-            from +
-            ';width:' +
-            cw +
-            '"></span>';
-          out +=
-            '<span class="fusion-ci-whisker" data-bar="' +
-            esc(key) +
-            ':l" data-target="' +
-            left +
-            '" style="left:' +
-            from +
-            ';width:' +
-            cw +
-            '"></span>';
-        }
-        if (kind === 'auc') out += '<span class="fusion-chance"></span>';
-        return out;
-      }
-      function miniFill(key, kind, value, scale) {
-        if (value == null) {
-          previous.set(key, '0%');
-          return '';
-        }
-        const target = coord(value, scale);
-        return (
-          '<span class="fusion-mini-fill fusion-mini-fill--' +
-          kind +
-          '" data-bar="' +
-          esc(key) +
-          '" data-target="' +
-          target +
-          '" style="width:' +
-          (previous.get(key) || '0%') +
-          '"></span>'
-        );
-      }
-      function animateBars(container) {
-        if (!container) return;
-        const nodes = Array.from(container.querySelectorAll('[data-target]'));
-        if (!nodes.length) return;
-        const apply = () =>
-          nodes.forEach((node) => {
-            const key = node.getAttribute('data-bar'),
-              target = node.getAttribute('data-target');
-            if (!key || target == null) return;
-            if (
-              node.classList.contains('fusion-fill') ||
-              node.classList.contains('fusion-mini-fill')
-            )
-              node.style.width = target;
-            else node.style.left = target;
-            previous.set(key, target);
-          });
-        const raf =
-          root && typeof root.requestAnimationFrame === 'function'
-            ? root.requestAnimationFrame.bind(root)
-            : null;
-        const hidden = doc && doc.visibilityState === 'hidden';
-        if (raf && !hidden) raf(() => raf(apply));
-        else apply();
-      }
-
-      /* --------------------------- skeleton --------------------------- */
-
-      function sensorsHTML() {
-        return SENSORS.map((s) => {
-          const title = s.always
-            ? ' title="Star position is always on"'
-            : s.key === 'W'
-              ? ' title="Line shape needs velocity. Turning it on also turns velocity on."'
-              : '';
-          return (
-            '<button type="button" class="fusion-toggle" data-fusion-sensor="' +
-            s.key +
-            '" aria-pressed="' +
-            (s.always ? 'true' : 'false') +
-            '"' +
-            (s.always ? ' aria-disabled="true"' : '') +
-            title +
-            '>' +
-            '<span class="fusion-dot" aria-hidden="true"></span>' +
-            '<span class="fusion-toggle-text"><b>' +
-            esc(s.name) +
-            '</b><small>' +
-            s.key +
-            ': ' +
-            esc(s.status) +
-            '</small></span></button>'
-          );
-        }).join('');
-      }
       function segHTML(attr, items, current) {
         return items
           .map(
             (item) =>
-              '<button type="button" class="fusion-seg-btn" data-fusion-' +
+              '<button type="button" data-fusion-' +
               attr +
               '="' +
               esc(item.key) +
@@ -1256,107 +1357,149 @@
           )
           .join('');
       }
-      function buildSkeleton() {
-        dialog.setAttribute('aria-labelledby', 'fusionTitle');
-        dialog.setAttribute('aria-describedby', 'fusionLead');
-        dialog.innerHTML =
-          '<div class="fusion-shell">' +
-          '<div class="fusion-bar">' +
-          '<button type="button" class="close" data-fusion-close aria-label="Close evidence fusion">Close \u00d7</button>' +
-          '</div>' +
-          '<div class="fusion-scroll" id="fusionScroll">' +
-          '<div class="fusion-intro">' +
-          '<h2 id="fusionTitle">Sensor comparison</h2>' +
-          '<p id="fusionLead">A planet and a binary can produce the same photocentre orbit. This page compares how well four measurements separate them in simulation, then fits a real star, HD 81040.</p>' +
-          '</div>' +
-          '<section class="fusion-part" id="fusionPart1" aria-labelledby="fusionH1">' +
-          '<div class="fusion-part-head"><h3 id="fusionH1">Detection and classification</h3></div>' +
-          '<p class="fusion-sub">Scores on simulated stars. Select the measurements available to the classifier.</p>' +
-          '<div class="fusion-empty" id="fusionEmpty" hidden><strong>Simulation results are not available.</strong><p>Add the generated <code>fusionReport</code> before <code>fusion.js</code> to compare the sensor mixes.</p></div>' +
+
+      function sensorTogglesHTML() {
+        return SENSORS.map((s) => {
+          const checked = s.always ? true : !!state.toggles[s.key];
+          return (
+            '<label class="sensor-toggle' +
+            (s.always ? ' is-locked' : '') +
+            '">' +
+            '<input type="checkbox" data-fusion-sensor="' +
+            s.key +
+            '"' +
+            (checked ? ' checked' : '') +
+            (s.always ? ' disabled' : '') +
+            ' />' +
+            '<span>' +
+            esc(s.name) +
+            '</span>' +
+            '</label>'
+          );
+        }).join('');
+      }
+
+      function resultsMarkup() {
+        return (
+          '<h2 id="fusionH1">Sensor comparison</h2>' +
+          '<p class="section-lead">Each test set has 1,536 planets, 1,536 equal-mass binaries and 1,536 single stars on eight Gaia schedules not used for training. Select a row to inspect that measurement set in the example below.</p>' +
+          '<div class="empty-state" id="fusionEmpty" hidden><strong>Simulation results are not available.</strong> Add the generated <code>fusionReport</code> before <code>fusion.js</code>.</div>' +
           '<div id="fusionLab">' +
-          '<div class="fusion-controls">' +
-          '<div class="fusion-ctl fusion-ctl--sensors">' +
-          '<span class="fusion-ctl-label" id="fusionSensorsLabel">Evidence used</span>' +
-          '<div class="fusion-sensors" role="group" aria-labelledby="fusionSensorsLabel" id="fusionSensors">' +
-          sensorsHTML() +
+          '<div class="controls-row">' +
+          '<div class="control-group">' +
+          '<span class="control-label" id="fusionBgLabel">Background</span>' +
+          '<div class="seg-inline" role="group" aria-labelledby="fusionBgLabel" id="fusionBg">' +
+          segHTML('bg', BACKGROUNDS, state.background) +
           '</div>' +
           '</div>' +
-          '<div class="fusion-ctl">' +
-          '<span class="fusion-ctl-label" id="fusionBgLabel">Background</span>' +
-          '<div class="fusion-seg fusion-seg--bg" role="group" aria-labelledby="fusionBgLabel" id="fusionBg">' +
-          segHTML('bg', BACKGROUNDS, 'all') +
+          '<div class="control-group">' +
+          '<span class="control-label" id="fusionMethodLabel">Classifier</span>' +
+          '<div class="seg-inline" role="group" aria-labelledby="fusionMethodLabel" id="fusionMethod">' +
+          segHTML('method', METHODS, state.method) +
           '</div>' +
           '</div>' +
-          '<div class="fusion-ctl">' +
-          '<span class="fusion-ctl-label" id="fusionMethodLabel">Method</span>' +
-          '<div class="fusion-seg fusion-seg--method" role="group" aria-labelledby="fusionMethodLabel" id="fusionMethod">' +
-          segHTML('method', METHODS, 'network') +
           '</div>' +
+          '<p class="muted-note fusion-bg-note" id="fusionBgNote"></p>' +
+          '<p class="fusion-summary-line sr-only" id="fusionSentence" aria-live="polite" aria-atomic="true"></p>' +
+          '<div class="table-scroll fusion-table-wrap">' +
+          '<table class="data-table fusion-table-main" id="fusionMainTable">' +
+          '<caption class="sr-only">Detection and classification rates by measurement set</caption>' +
+          '<thead><tr>' +
+          '<th scope="col">Measurements</th>' +
+          '<th scope="col" class="fusion-axis-cell"><span class="fusion-th-axis"><span>Found (planet / binary)</span>' +
+          detectHeaderAxisSVG() +
+          '</span></th>' +
+          '<th scope="col" class="num">False alarms</th>' +
+          '<th scope="col" class="num">Binaries called planets</th>' +
+          '<th scope="col" class="fusion-auc-cell"><span class="fusion-th-axis"><span>Planet vs binary AUC</span>' +
+          aucHeaderAxisSVG() +
+          '</span></th>' +
+          '</tr></thead>' +
+          '<tbody id="fusionRows"></tbody>' +
+          '</table>' +
           '</div>' +
-          '<p class="fusion-bg-note" id="fusionBgNote"></p>' +
-          '</div>' +
-          '<p class="fusion-sentence" id="fusionSentence" aria-live="polite" aria-atomic="true"></p>' +
-          '<div class="fusion-readings" id="fusionReadings"></div>' +
-          '<div class="fusion-secondary" id="fusionSecondary"></div>' +
-          '<div class="fusion-strip-wrap">' +
-          '<div class="fusion-strip-head"><h4>All six sensor mixes</h4><span>Same scales as above. Bottom line is typing AUC (0.5 = chance). Select a card to switch mix.</span></div>' +
-          '<div class="fusion-strip" id="fusionStrip" role="group" aria-label="All six sensor mixes for the current background and method"></div>' +
-          '</div>' +
-          '<p class="fusion-ex-note" id="fusionPrecision"></p>' +
-          '<p class="fusion-caveat"><b>Simulation only.</b> Every star in this part is synthetic. The sensor toggles change which simulated measurements are classified, not a real observation.</p>' +
-          '</div>' +
-          '</section>' +
-          '<section class="fusion-part" id="fusionPart2" aria-labelledby="fusionH2">' +
-          '<div class="fusion-part-head"><h3 id="fusionH2">One orbit, two systems</h3></div>' +
-          '<p class="fusion-sub">One simulated orbit, shown for a dark planet and for a twin binary tuned to follow the same path across the sky. Each dot is one simulated visit. Panels dim when their sensor is switched off above.</p>' +
-          '<div class="fusion-empty" id="fusionExEmpty" hidden><strong>Example data is not available.</strong><p>Add <code>fusionReport.examples</code> to view the four sensor panels.</p></div>' +
+          '<p class="legend-line">' +
+          '<span class="legend-item"><i class="swatch swatch--planet" aria-hidden="true"></i>Planets found (label, 95% interval)</span>' +
+          '<span class="legend-item"><i class="swatch swatch--ring-binary" aria-hidden="true"></i>Binaries found</span>' +
+          '<span class="muted">AUC 0.5 = guessing, 1.0 = perfect.</span>' +
+          '</p>' +
+          '<p class="caption" id="fusionPrecision"></p>' +
+          '<p class="caption">Velocity raises detection because it constrains the orbit. The blended mean velocity follows the photocentre, so it matches for both systems. Only line width separates them. On all four measurements with similar false-alarm rates, the transformer finds 1,379 planets, a small neural network (MLP) finds 1,344 and logistic regression finds 1,256.</p>' +
+          '</div>'
+        );
+      }
+
+      function exampleMarkup() {
+        return (
+          '<h2 id="fusionH2">One orbit, two systems</h2>' +
+          '<p class="section-lead">One simulated orbit shown for a dark planet and an equal-mass binary tuned to trace the same path on the sky. Toggle measurements to dim panels.</p>' +
+          '<div class="empty-state" id="fusionExEmpty" hidden><strong>Example data is not available.</strong> Add <code>fusionReport.examples</code> to view the four panels.</div>' +
           '<div id="fusionExampleBox">' +
-          '<div class="fusion-ex-top">' +
-          '<label class="fusion-select" for="fusionExample"><span>Simulated example</span><select id="fusionExample"></select></label>' +
-          '<div class="fusion-legend" aria-label="Legend"><span><i class="fusion-key fusion-key--planet" aria-hidden="true"></i>Planet</span><span><i class="fusion-key fusion-key--twin" aria-hidden="true"></i>Twin binary</span></div>' +
+          '<div class="controls-row example-controls">' +
+          '<label class="field" for="fusionExample"><span>Simulated example</span><select id="fusionExample"></select></label>' +
+          '<div class="control-group" role="group" aria-label="Visible measurements">' +
+          '<span class="control-label">Measurements</span>' +
+          '<div class="sensor-toggles" id="fusionSensors">' +
+          sensorTogglesHTML() +
           '</div>' +
-          '<div class="fusion-meta" id="fusionExMeta"></div>' +
-          '<div class="fusion-ex-grid" id="fusionExGrid"></div>' +
-          '<p class="fusion-ex-note">Star position sees the same path for both. Brightness and velocity match too, because the average velocity of blended light follows the same shared orbit. Only line width differs: the two stars move in opposite directions and broaden the blended line. All measurements here are simulated.</p>' +
           '</div>' +
-          '</section>' +
-          '<section class="fusion-part fusion-part--real" id="fusionJoint" aria-labelledby="fusionH3" hidden>' +
-          '<div class="fusion-part-head"><h3 id="fusionH3">HD 81040</h3></div>' +
-          '<p class="fusion-sub">Measured velocities for HD 81040 with their error bars. Compare the joint fit to the velocity curve predicted from astrometry alone.</p>' +
-          '<div class="fusion-joint-grid">' +
-          '<div class="fusion-joint-plot">' +
-          '<div class="fusion-joint-legend" id="fusionJointLegend"></div>' +
-          '<div class="fusion-joint-svg" id="fusionJointPlot"></div>' +
           '</div>' +
-          '<div class="fusion-side" id="fusionJointTable"></div>' +
-          '</div>' +
-          '<div class="fusion-joint-foot" id="fusionJointFoot"></div>' +
-          '</section>' +
-          '</div>' +
-          '</div>';
+          '<dl class="meta-strip" id="fusionExMeta"></dl>' +
+          '<div class="example-grid" id="fusionExGrid"></div>' +
+          '<p class="legend-line">' +
+          '<span class="legend-item"><i class="swatch swatch--planet" aria-hidden="true"></i>Planet</span>' +
+          '<span class="legend-item"><i class="swatch swatch--ring-binary" aria-hidden="true"></i>Binary</span>' +
+          '<span class="muted">Simulated visits on a real Gaia DR4 schedule.</span>' +
+          '</p>' +
+          '<p class="caption">Position, brightness and mean velocity match for both systems. In a binary, the two stars move in opposite directions and broaden the blended spectral line. Line width is the only simulated measurement that differs.</p>' +
+          '</div>'
+        );
       }
 
-      function readFusionReportPrecision() {
-        let report = null;
-        try {
-          report = getFusion();
-        } catch (err) {
-          report = null;
+      function jointMarkup() {
+        return (
+          '<h2 id="fusionH3">Real star: HD 81040</h2>' +
+          '<p class="section-lead">The same orbital model fitted to real observations of HD 81040, a star with a known planet: 58 Gaia DR4 visits and 34 ground-based radial velocities. The classifier above was not applied to this star.</p>' +
+          '<div class="joint-layout">' +
+          '<div class="joint-plot">' +
+          '<div class="joint-legend" id="fusionJointLegend"></div>' +
+          '<div id="fusionJointPlot"></div>' +
+          '</div>' +
+          '<div id="fusionJointTable"></div>' +
+          '</div>' +
+          '<div id="fusionJointFoot"></div>'
+        );
+      }
+
+      function buildSkeleton() {
+        const resMount = get('fusionResultsMount');
+        const exMount = get('fusionExampleMount');
+        const jointMount = get('fusionJointMount');
+        if (resMount && exMount && jointMount) {
+          resMount.innerHTML = resultsMarkup();
+          exMount.innerHTML = exampleMarkup();
+          jointMount.innerHTML = jointMarkup();
+        } else {
+          container.innerHTML =
+            '<section class="section" aria-labelledby="fusionH1">' +
+            resultsMarkup() +
+            '</section>' +
+            '<section class="section" aria-labelledby="fusionH2">' +
+            exampleMarkup() +
+            '</section>' +
+            '<section class="section" id="hd81040" aria-labelledby="fusionH3">' +
+            jointMarkup() +
+            '</section>';
         }
-        return report && Array.isArray(report.precision) ? report.precision : [];
       }
-
-      /* ------------------------- part 1 render ------------------------ */
 
       function syncControls() {
-        dialog.querySelectorAll('[data-fusion-sensor]').forEach((btn) => {
-          const key = btn.getAttribute('data-fusion-sensor');
+        container.querySelectorAll('[data-fusion-sensor]').forEach((input) => {
+          const key = input.getAttribute('data-fusion-sensor');
           const on = key === 'A' ? true : !!state.toggles[key];
-          btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-          btn.classList.toggle('is-on', on);
-          btn.classList.toggle('is-waiting', key === 'W' && !state.toggles.V);
+          input.checked = on;
         });
-        dialog
+        container
           .querySelectorAll('[data-fusion-bg]')
           .forEach((btn) =>
             btn.setAttribute(
@@ -1364,7 +1507,7 @@
               btn.getAttribute('data-fusion-bg') === state.background ? 'true' : 'false',
             ),
           );
-        dialog
+        container
           .querySelectorAll('[data-fusion-method]')
           .forEach((btn) =>
             btn.setAttribute(
@@ -1373,243 +1516,12 @@
             ),
           );
         const note = get('fusionBgNote');
-        if (note) note.textContent = getMeta(BACKGROUNDS, state.background).note;
+        if (note) note.textContent = metaFor(BACKGROUNDS, state.background).note;
       }
 
-      function readingsHTML(cell, scale) {
-        const cards = [
-          {
-            cls: 'found',
-            label: 'Companions found',
-            tag: 'TPR',
-            rate: cell.found.rate,
-            ci: cell.found.ci,
-            n: cell.found.tp,
-            total: cell.found.pos,
-            what: 'injected companions',
-            tip: 'Companions found / companions injected',
-            scaleText: '0\u2013100% scale',
-            scaleTitle: 'Fixed 0\u2013100% scale, shared by every state',
-          },
-          {
-            cls: 'alarm',
-            label: 'False alarms on lone stars',
-            tag: 'FPR',
-            rate: cell.alarm.rate,
-            ci: cell.alarm.ci,
-            n: cell.alarm.fp,
-            total: cell.alarm.neg,
-            what: 'lone stars',
-            tip: 'False alarms / simulated lone stars',
-            scaleText: '0\u2013' + scale.label + ' zoomed',
-            scaleTitle:
-              'False-alarm bars use a zoomed 0\u2013' +
-              scale.label +
-              ' scale, fixed across states so bars stay comparable',
-          },
-          {
-            cls: 'twin',
-            label: 'Binaries mistaken for planets',
-            tag: 'rate',
-            rate: cell.twin.rate,
-            ci: cell.twin.ci,
-            n: cell.twin.count,
-            total: cell.twin.total,
-            what: 'injected binaries',
-            tip: 'Binaries called planets / injected binaries',
-            scaleText: '0\u2013100% scale',
-            scaleTitle: 'Fixed 0\u2013100% scale, shared by every state',
-          },
-        ];
-        return cards
-          .map((c) => {
-            const empty = c.rate == null;
-            return (
-              '<article class="fusion-read fusion-read--' +
-              c.cls +
-              '">' +
-              '<h4 class="fusion-read-label">' +
-              esc(c.label) +
-              ' <small aria-hidden="true">' +
-              esc(c.tag) +
-              '</small></h4>' +
-              '<strong class="fusion-read-big">' +
-              (empty ? DASH : fmtPct(c.rate)) +
-              '</strong>' +
-              '<div class="fusion-read-count" title="' +
-              esc(c.tip) +
-              '"><b>' +
-              esc(fmtCount(c.n)) +
-              '</b> / ' +
-              esc(fmtCount(c.total)) +
-              ' <span>' +
-              esc(c.what) +
-              '</span></div>' +
-              '<div class="fusion-track fusion-track--' +
-              c.cls +
-              (empty ? ' is-empty' : '') +
-              '" aria-hidden="true">' +
-              barInner('read:' + c.cls, c.cls, c.rate, c.ci, c.cls === 'alarm' ? scale.max : 1) +
-              '</div>' +
-              '<div class="fusion-read-foot"><span>95% CI ' +
-              esc(fmtCi(c.ci)) +
-              '</span><span title="' +
-              esc(c.scaleTitle) +
-              '">' +
-              esc(c.scaleText) +
-              '</span></div>' +
-              '</article>'
-            );
-          })
-          .join('');
-      }
-
-      function secondaryHTML(cell) {
-        const rateCard = (cls, label, tip, c, tail) => {
-          const empty = c.rate == null;
-          return (
-            '<div class="fusion-mini-card fusion-mini-card--' +
-            cls +
-            '">' +
-            '<div class="fusion-mini-head"><span class="fusion-mini-name" title="' +
-            esc(tip) +
-            '">' +
-            esc(label) +
-            '</span><span class="fusion-mini-value">' +
-            (empty ? DASH : fmtPct(c.rate)) +
-            '</span></div>' +
-            '<div class="fusion-track' +
-            (empty ? ' is-empty' : '') +
-            '" aria-hidden="true">' +
-            barInner('sec:' + cls, cls, c.rate, c.ci, 1) +
-            '</div>' +
-            '<div class="fusion-read-foot"><span>95% CI ' +
-            esc(fmtCi(c.ci)) +
-            '</span><span>' +
-            esc(fmtCount(c.count)) +
-            ' / ' +
-            esc(fmtCount(c.total)) +
-            ' ' +
-            esc(tail) +
-            '</span></div>' +
-            '</div>'
-          );
-        };
-        const auc = cell.typingAuc;
-        const aucCard =
-          '<div class="fusion-mini-card fusion-mini-card--auc">' +
-          '<div class="fusion-mini-head"><span class="fusion-mini-name" title="Area under the ROC curve for calling a detected companion a planet rather than a twin binary">Typing AUC</span><span class="fusion-mini-value">' +
-          (auc == null ? DASH : fmtAuc(auc)) +
-          '</span></div>' +
-          '<div class="fusion-track' +
-          (auc == null ? ' is-empty' : '') +
-          '" aria-hidden="true">' +
-          barInner('sec:auc', 'auc', auc, null, 1) +
-          '</div>' +
-          '<div class="fusion-read-foot"><span>0.5 = chance</span><span>0\u20131 scale</span></div>' +
-          '</div>';
-        return (
-          rateCard(
-            'planet',
-            'Planets called planets',
-            'Planets called planets / injected planets',
-            cell.planet,
-            'injected planets',
-          ) +
-          rateCard(
-            'none',
-            'Lone stars called planets',
-            'Lone stars called planets / simulated lone stars',
-            cell.none,
-            'lone stars',
-          ) +
-          aucCard
-        );
-      }
-
-      function stripHTML(selected, background, method, divisor, scale) {
-        return SUBSETS.map((subset) => {
-          const cell = normalizeCell(state.results, method, subset, background, divisor);
-          const isSel = subset === selected;
-          const rows = [
-            {
-              kind: 'found',
-              label: 'Found',
-              value: cell.found.rate,
-              scale: 1,
-              tip: 'Companions found, 0\u2013100% scale',
-            },
-            {
-              kind: 'alarm',
-              label: 'False alarms',
-              value: cell.alarm.rate,
-              scale: scale.max,
-              tip: 'False alarms on lone stars, zoomed 0\u2013' + scale.label + ' scale',
-            },
-            {
-              kind: 'twin',
-              label: 'Twin calls',
-              value: cell.twin.rate,
-              scale: 1,
-              tip: 'Binaries called planets, 0\u2013100% scale',
-            },
-          ];
-          const aria =
-            subset +
-            ', ' +
-            subsetPhrase(subset) +
-            ': ' +
-            fmtPct(cell.found.rate) +
-            ' of companions found, ' +
-            fmtPct(cell.alarm.rate) +
-            ' of lone stars flagged, ' +
-            fmtPct(cell.twin.rate) +
-            ' of binaries called planets, typing AUC ' +
-            fmtAuc(cell.typingAuc) +
-            '.' +
-            (isSel ? ' Selected.' : ' Select this mix.');
-          return (
-            '<button type="button" class="fusion-cell' +
-            (isSel ? ' is-selected' : '') +
-            '" data-fusion-subset="' +
-            subset +
-            '" aria-pressed="' +
-            (isSel ? 'true' : 'false') +
-            '" aria-label="' +
-            esc(aria) +
-            '">' +
-            '<span class="fusion-cell-head"><b>' +
-            subset +
-            '</b>' +
-            (isSel ? '<span class="fusion-cell-tag">Selected</span>' : '') +
-            '</span>' +
-            rows
-              .map(
-                (row) =>
-                  '<span class="fusion-mini fusion-mini--' +
-                  row.kind +
-                  '"><span class="fusion-mini-top"><span title="' +
-                  esc(row.tip) +
-                  '">' +
-                  esc(row.label) +
-                  '</span><b>' +
-                  esc(fmtPctCompact(row.value)) +
-                  '</b></span><span class="fusion-mini-track">' +
-                  miniFill('strip:' + subset + ':' + row.kind, row.kind, row.value, row.scale) +
-                  '</span></span>',
-              )
-              .join('') +
-            '<span class="fusion-cell-auc"><span>AUC</span><b>' +
-            esc(fmtAuc(cell.typingAuc)) +
-            '</b></span>' +
-            '</button>'
-          );
-        }).join('');
-      }
-
-      function renderLab(focusSubset) {
+      function renderTable(focusSubset) {
         const subset = subsetFromToggles(state.toggles);
-        const cell = normalizeCell(
+        const activeCell = normalizeCell(
           state.results,
           state.method,
           subset,
@@ -1620,55 +1532,134 @@
         if (sentenceEl)
           sentenceEl.textContent = sentence(
             { subset: subset, background: state.background, method: state.method },
-            cell,
+            activeCell,
           );
-        const readingsEl = get('fusionReadings');
-        if (readingsEl) {
-          readingsEl.innerHTML = readingsHTML(cell, state.fpr);
-          animateBars(readingsEl);
-        }
-        const secondaryEl = get('fusionSecondary');
-        if (secondaryEl) {
-          secondaryEl.innerHTML = secondaryHTML(cell);
-          animateBars(secondaryEl);
-        }
-        const sharp = get('fusionPrecision'),
-          bins = readFusionReportPrecision();
-        if (sharp && bins.length)
-          sharp.textContent =
-            'With all four sensors, planet versus binary AUC by line-width error per spectrum: ' +
-            bins
-              .map((b) => fmtAuc(b[state.method]) + ' at ' + b.low + '\u2013' + b.high + ' m/s')
-              .join(', ') +
-            '.';
-        const stripEl = get('fusionStrip');
-        if (stripEl) {
-          stripEl.innerHTML = stripHTML(
-            subset,
-            state.background,
-            state.method,
-            state.divisor,
-            state.fpr,
-          );
-          animateBars(stripEl);
+
+        const body = get('fusionRows');
+        if (body) {
+          body.innerHTML = SUBSETS.map((key) => {
+            const cell = normalizeCell(
+              state.results,
+              state.method,
+              key,
+              state.background,
+              state.divisor,
+            );
+            const isSel = key === subset;
+            const label = SUBSET_LABELS[key] || key;
+            const pl = cell.foundPlanet;
+            const tw = cell.foundTwin;
+            const foundTitle =
+              pl && pl.rate != null && tw && tw.rate != null && pl.rate !== tw.rate
+                ? 'Planets: ' +
+                  fmtPct(pl.rate) +
+                  ' (' +
+                  fmtCount(pl.tp) +
+                  '/' +
+                  fmtCount(pl.pos) +
+                  '). Binaries: ' +
+                  fmtPct(tw.rate) +
+                  ' (' +
+                  fmtCount(tw.tp) +
+                  '/' +
+                  fmtCount(tw.pos) +
+                  ').'
+                : 'Companions found: ' +
+                  fmtPct(cell.found.rate) +
+                  ' (' +
+                  fmtCount(cell.found.tp) +
+                  '/' +
+                  fmtCount(cell.found.pos) +
+                  ')';
+            const splitNote =
+              pl && pl.rate != null && tw && tw.rate != null && Math.abs(pl.rate - tw.rate) > 0.005
+                ? '<span class="fusion-subcount">Planet ' +
+                  esc(fmtPct(pl.rate)) +
+                  ', binary ' +
+                  esc(fmtPct(tw.rate)) +
+                  '</span>'
+                : '';
+            const alarmSub =
+              cell.alarm.fp != null && cell.alarm.neg != null
+                ? fmtCount(cell.alarm.fp) + ' / ' + fmtCount(cell.alarm.neg)
+                : DASH;
+            const twinSub =
+              cell.twin.count != null && cell.twin.total != null
+                ? fmtCount(cell.twin.count) + ' / ' + fmtCount(cell.twin.total)
+                : DASH;
+            return (
+              '<tr class="fusion-row' +
+              (isSel ? ' is-selected' : '') +
+              '">' +
+              '<th scope="row">' +
+              '<button type="button" class="fusion-row-btn" data-fusion-subset="' +
+              key +
+              '" aria-pressed="' +
+              (isSel ? 'true' : 'false') +
+              '" aria-label="' +
+              esc(
+                label + ': ' + fmtPct(cell.found.rate) + ' found, AUC ' + fmtAuc(cell.typingAuc),
+              ) +
+              '">' +
+              '<span class="fusion-row-marker" aria-hidden="true"></span>' +
+              '<span>' +
+              esc(label) +
+              splitNote +
+              '</span>' +
+              '</button>' +
+              '</th>' +
+              '<td class="fusion-axis-cell" data-label="Found" title="' +
+              esc(foundTitle) +
+              '">' +
+              detectDotSVG(cell) +
+              '</td>' +
+              '<td class="num fusion-stat-cell" data-label="False alarms" title="False alarms on single stars, 95% interval ' +
+              esc(fmtCi(cell.alarm.ci)) +
+              '">' +
+              esc(fmtPct(cell.alarm.rate)) +
+              '<span class="fusion-subcount">' +
+              esc(alarmSub) +
+              '</span></td>' +
+              '<td class="num fusion-stat-cell" data-label="Binaries called planets" title="Equal-mass binaries classified as planets, 95% interval ' +
+              esc(fmtCi(cell.twin.ci)) +
+              '">' +
+              esc(fmtPct(cell.twin.rate)) +
+              '<span class="fusion-subcount">' +
+              esc(twinSub) +
+              '</span></td>' +
+              '<td class="fusion-auc-cell" data-label="Planet vs binary AUC">' +
+              aucDotSVG(cell.typingAuc) +
+              '</td>' +
+              '</tr>'
+            );
+          }).join('');
+
           if (focusSubset) {
-            const again = stripEl.querySelector('[data-fusion-subset="' + subset + '"]');
+            const again = body.querySelector('[data-fusion-subset="' + subset + '"]');
             if (again && typeof again.focus === 'function') again.focus();
           }
         }
-      }
 
-      /* ------------------------- part 2 render ------------------------ */
+        const precisionEl = get('fusionPrecision');
+        if (precisionEl) {
+          if (state.precision.length) {
+            precisionEl.textContent =
+              'With all four measurements, planet vs binary AUC by line-width error per spectrum: ' +
+              state.precision
+                .map((b) => fmtAuc(b[state.method]) + ' at ' + b.low + '\u2013' + b.high + ' m/s')
+                .join(', ') +
+              '.';
+          } else {
+            precisionEl.textContent = '';
+          }
+        }
+      }
 
       function exampleName(ex, index) {
         const name = ex && ex.name != null ? String(ex.name).trim() : '';
         return name || 'Simulated example ' + (index + 1);
       }
-      function sensorOn(toggles, key) {
-        if (key === 'A') return true;
-        const t = togglesFromSubset(subsetFromToggles(toggles));
-        return !!t[key];
-      }
+
       function renderExampleOptions() {
         const sel = get('fusionExample');
         if (!sel) return;
@@ -1677,6 +1668,7 @@
           .join('');
         sel.value = String(state.exampleIndex);
       }
+
       function renderExampleMeta() {
         const host = get('fusionExMeta');
         if (!host) return;
@@ -1686,37 +1678,18 @@
           return;
         }
         const m = exampleMeta(ex);
-        const chips = [
-          ['Background', m.background || DASH],
+        const items = [
           ['Period', m.period],
           ['Planet mass', m.mass],
           ['Distance', m.distance],
-          ['Companion light', m.light],
+          ['Secondary light', m.light],
         ];
-        host.innerHTML = chips
-          .map(
-            (c) =>
-              '<span class="fusion-chip"><small>' +
-              esc(c[0]) +
-              '</small><b>' +
-              esc(c[1]) +
-              '</b></span>',
-          )
+        if (m.background) items.unshift(['Background', m.background]);
+        host.innerHTML = items
+          .map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>')
           .join('');
       }
-      function panelLabel(panel, series, on) {
-        const sensor = metaFor(SENSORS, panel.sensor, { name: panel.title });
-        let text =
-          panel.title +
-          ' in ' +
-          panel.unit +
-          ' against day for a simulated planet and a twin binary.';
-        text += on
-          ? ' ' + sensor.name + ' sensor on.'
-          : ' ' + sensor.name + ' sensor off, panel dimmed.';
-        if (!series.planet.length && !series.twin.length) text += ' No data.';
-        return text;
-      }
+
       function renderExamplePanels() {
         const grid = get('fusionExGrid');
         if (!grid) return;
@@ -1726,92 +1699,104 @@
           return;
         }
         grid.innerHTML = PANELS.map((panel) => {
-          const on = sensorOn(state.toggles, panel.sensor);
+          const on = panel.sensor === 'A' ? true : !!state.toggles[panel.sensor];
           const series = exampleSeries(ex, panel.key);
+          const sensor = metaFor(SENSORS, panel.sensor, { name: panel.title });
+          const label =
+            panel.title +
+            ' in ' +
+            panel.unit +
+            ' against day for a simulated planet and equal-mass binary.' +
+            (on ? ' Visible.' : ' Switched off and dimmed.');
           return (
-            '<figure class="fusion-ex-panel fusion-ex-panel--' +
-            panel.key +
+            '<figure class="ex-panel' +
             (on ? '' : ' is-off') +
             '" data-panel="' +
             panel.key +
             '">' +
-            '<figcaption class="fusion-ex-cap"><b>' +
+            '<figcaption><b>' +
             esc(panel.title) +
-            '</b><span>' +
-            esc(panel.unit) +
-            '</span></figcaption>' +
-            '<div class="fusion-ex-plot">' +
-            panelSVG(series, panelLabel(panel, series, on)) +
-            '</div>' +
-            (on ? '' : '<span class="fusion-off-tag" aria-hidden="true">Sensor off</span>') +
+            '</b></figcaption>' +
+            panelSVG(series, label) +
+            (on ? '' : '<span class="ex-off-note">' + esc(sensor.name) + ' off</span>') +
             '</figure>'
           );
         }).join('');
       }
 
-      /* ------------------------- part 3 render ------------------------ */
+      function renderJointPlot() {
+        const host = get('fusionJointPlot');
+        if (!host || !state.joint) return;
+        const width =
+          typeof host.clientWidth === 'number' && host.clientWidth > 0 ? host.clientWidth : 640;
+        host.innerHTML = jointPlotSVG(state.joint, width);
+      }
 
-      function jointLegendHTML(info) {
-        const parts = [];
-        info.instruments.forEach((inst) => {
-          parts.push(
-            '<span class="fusion-lg"><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true" focusable="false">' +
-              markerSVG(inst.shape, inst.color, 0, 0, 3.4) +
+      function renderJoint() {
+        const section =
+          container.querySelector('#hd81040') ||
+          (get('fusionJointMount') ? get('fusionJointMount').parentElement : null);
+        const target = get('fusionJointMount') || section;
+        if (!target) return;
+        if (!state.joint) {
+          if (section) section.hidden = true;
+          return;
+        }
+        if (section) section.hidden = false;
+        const joint = state.joint;
+        const compRows = jointComparisonRows(joint);
+        const tableHost = get('fusionJointTable');
+        if (tableHost) {
+          tableHost.innerHTML =
+            '<table class="data-table data-table--compact">' +
+            '<caption class="sr-only">HD 81040 orbital fit comparison</caption>' +
+            '<thead><tr>' +
+            '<th scope="col">Parameter</th>' +
+            '<th scope="col" class="num">Position</th>' +
+            '<th scope="col" class="num">Velocity</th>' +
+            '<th scope="col" class="num">Joint</th>' +
+            '</tr></thead>' +
+            '<tbody>' +
+            compRows
+              .map(
+                (r) =>
+                  '<tr><th scope="row">' +
+                  esc(r.label) +
+                  '</th><td class="num">' +
+                  esc(r.astro) +
+                  '</td><td class="num">' +
+                  esc(r.rv) +
+                  '</td><td class="num">' +
+                  esc(r.joint) +
+                  '</td></tr>',
+              )
+              .join('') +
+            '</tbody></table>' +
+            '<p class="caption">Companion mass assumes a dark companion and a host star of 0.96 \u00b1 0.04 solar masses (68% interval in brackets).</p>';
+        }
+
+        const info = jointSummary(joint);
+        const legendHost = get('fusionJointLegend');
+        if (legendHost) {
+          const parts = info.instruments.map(
+            (inst) =>
+              '<span class="joint-lg"><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true" focusable="false">' +
+              markerSVG(inst.shape, inst.color, 0, 0, 3.2) +
               '</svg>' +
               esc(inst.name) +
               '</span>',
           );
-        });
-        if (info.jointCurve.length)
-          parts.push(
-            '<span class="fusion-lg"><i class="fusion-lg-line" aria-hidden="true"></i>Joint fit</span>',
-          );
-        if (info.astroCurve.length)
-          parts.push(
-            '<span class="fusion-lg"><i class="fusion-lg-line fusion-lg-line--astro" aria-hidden="true"></i>From astrometry alone</span>',
-          );
-        return parts.join('');
-      }
-      function renderJointPlot() {
-        const host = get('fusionJointPlot');
-        if (!host || !state.joint) return;
-        let width = 0;
-        if (typeof host.clientWidth === 'number') width = host.clientWidth;
-        if (!width && typeof host.getBoundingClientRect === 'function') {
-          try {
-            width = host.getBoundingClientRect().width || 0;
-          } catch (err) {
-            width = 0;
-          }
+          if (info.jointCurve.length)
+            parts.push(
+              '<span class="joint-lg"><i class="swatch swatch--line-joint" aria-hidden="true"></i>Joint fit</span>',
+            );
+          if (info.astroCurve.length)
+            parts.push(
+              '<span class="joint-lg"><i class="swatch swatch--line-astro" aria-hidden="true"></i>Position only</span>',
+            );
+          legendHost.innerHTML = parts.join('');
         }
-        host.innerHTML = jointPlotSVG(state.joint, width || 720);
-      }
-      function renderJoint() {
-        const section = get('fusionJoint');
-        if (!section) return;
-        if (!state.joint) {
-          section.hidden = true;
-          return;
-        }
-        section.hidden = false;
-        const joint = state.joint;
-        const rows = jointRows(joint);
-        const tableHost = get('fusionJointTable');
-        if (tableHost) {
-          tableHost.innerHTML =
-            '<div class="fusion-table-wrap" role="group" aria-labelledby="fusionFitLabel">' +
-            '<h4 class="fusion-side-title" id="fusionFitLabel">Joint fit</h4>' +
-            '<table class="fusion-table"><caption class="fusion-sr">Joint-fit parameters for HD 81040</caption><tbody>' +
-            rows
-              .map(
-                (r) =>
-                  '<tr><th scope="row">' + esc(r.label) + '</th><td>' + esc(r.value) + '</td></tr>',
-              )
-              .join('') +
-            '</tbody></table></div>';
-        }
-        const legendHost = get('fusionJointLegend');
-        if (legendHost) legendHost.innerHTML = jointLegendHTML(jointSummary(joint));
+
         const notesList = Array.isArray(joint.notes)
           ? joint.notes
           : typeof joint.notes === 'string'
@@ -1825,43 +1810,42 @@
         const notes = notesList.map(noteText).filter(Boolean);
         const sources = sourcesList.map(sourceItem).filter(Boolean);
         const foot = [];
-        const alone = finite(joint.astrometry && joint.astrometry.K_pred_ms),
-          seen = finite(joint.rv_fit && joint.rv_fit.K_ms);
-        if (alone != null && seen != null)
+        const alone = finite(joint.astrometry && joint.astrometry.K_pred_ms);
+        const seen = finite(joint.rv_fit && joint.rv_fit.K_ms);
+        if (alone != null && seen != null) {
           foot.push(
-            '<p class="fusion-sentence">Position data alone predicts a velocity amplitude of ' +
+            '<p class="caption joint-notes">Gaia positions alone predict a velocity amplitude of ' +
               fmtDecimal(alone, 0) +
-              ' m/s. The velocities themselves give ' +
+              ' m/s; ground-based spectra give ' +
               fmtDecimal(seen, 0) +
-              ' m/s. The two curves drift in timing because the orbit is projected back about 15 years.</p>',
+              ' m/s. Most velocities were measured about 15 years before the Gaia data, so a small period difference shifts the curves in timing. The joint fit is in mild tension with the separate fits (p \u2248 0.14).</p>',
           );
-        if (notes.length)
+        }
+        if (notes.length) {
           foot.push(
-            '<details class="fusion-joint-block"><summary>Method, data and caveats</summary><ul class="fusion-notes">' +
+            '<details class="disclosure"><summary>Method, data and caveats</summary><div class="disclosure-body"><ul>' +
               notes.map((n) => '<li>' + esc(n) + '</li>').join('') +
-              '</ul></details>',
+              '</ul></div></details>',
           );
-        if (sources.length)
+        }
+        if (sources.length) {
           foot.push(
-            '<div class="fusion-joint-block"><h4>Sources</h4><ul class="fusion-sources">' +
+            '<details class="disclosure"><summary>Data sources</summary><div class="disclosure-body"><ul class="joint-sources">' +
               sources.map((s) => '<li>' + s + '</li>').join('') +
-              '</ul></div>',
+              '</ul></div></details>',
           );
-        foot.push(
-          '<p class="fusion-caveat fusion-caveat--real"><b>Real star.</b> These velocities were measured, not simulated.</p>',
-        );
+        }
         const footHost = get('fusionJointFoot');
         if (footHost) footHost.innerHTML = foot.join('');
         renderJointPlot();
       }
 
-      /* --------------------------- state ------------------------------ */
-
       function update(focusSubset) {
         syncControls();
-        renderLab(focusSubset);
+        renderTable(focusSubset);
         renderExamplePanels();
       }
+
       function refresh() {
         let report = null,
           joint = null;
@@ -1882,6 +1866,7 @@
           hasReport && Array.isArray(report.examples)
             ? report.examples.filter((ex) => ex && typeof ex === 'object')
             : [];
+        state.precision = hasReport && Array.isArray(report.precision) ? report.precision : [];
         state.joint = joint && typeof joint === 'object' ? joint : null;
         state.divisor = rateDivisor(state.results);
         state.fpr = fprScaleFor(state.results);
@@ -1903,14 +1888,16 @@
             Number.isInteger(state.exampleIndex) &&
             state.exampleIndex >= 0 &&
             state.exampleIndex < state.examples.length
-          ))
+          )) {
             state.exampleIndex = 0;
+          }
           renderExampleOptions();
           renderExampleMeta();
           renderExamplePanels();
         }
         renderJoint();
       }
+
       function pickSensor(key) {
         const current = togglesFromSubset(subsetFromToggles(state.toggles));
         const next = toggleSensor(state.toggles, key);
@@ -1918,111 +1905,89 @@
         state.toggles = next;
         update(false);
       }
+
       function pickBackground(key) {
         if (!BACKGROUNDS.some((b) => b.key === key) || key === state.background) return;
         state.background = key;
         update(false);
       }
+
       function pickMethod(key) {
         if (!METHODS.some((m) => m.key === key) || key === state.method) return;
         state.method = key;
         update(false);
       }
-      function pickSubset(subset) {
+
+      function pickSubset(subset, focus) {
         if (SUBSETS.indexOf(subset) < 0) return;
         const next = togglesFromSubset(subset);
         const changed =
           JSON.stringify(next) !==
           JSON.stringify(togglesFromSubset(subsetFromToggles(state.toggles)));
-        if (!changed) return;
+        if (!changed && !focus) return;
         state.toggles = next;
-        update(true);
+        update(!!focus);
       }
 
-      /* ------------------------ open and close ------------------------ */
+      buildSkeleton();
 
-      function showDialog() {
-        if (typeof dialog.showModal === 'function') {
-          if (!dialog.open) dialog.showModal();
-        } else {
-          dialog.setAttribute('open', '');
-          dialog.setAttribute('aria-modal', 'true');
-        }
-        state.open = true;
-        button.setAttribute('aria-pressed', 'true');
-        button.setAttribute('aria-expanded', 'true');
-      }
-      function closeDialog() {
-        if (typeof dialog.close === 'function') {
-          if (dialog.open) dialog.close();
-        } else {
-          dialog.removeAttribute('open');
-          dialog.removeAttribute('aria-modal');
-        }
-        state.open = false;
-        button.setAttribute('aria-pressed', 'false');
-        button.setAttribute('aria-expanded', 'false');
-        if (typeof button.focus === 'function') button.focus();
-      }
-
-      /* --------------------------- events ----------------------------- */
-
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.setAttribute('aria-controls', 'fusionView');
-      button.setAttribute('aria-pressed', 'false');
-      button.setAttribute('aria-expanded', 'false');
-
-      button.addEventListener('click', () => {
-        refresh();
-        showDialog();
-        renderJointPlot();
-      });
-      dialog.addEventListener('close', () => {
-        state.open = false;
-        button.setAttribute('aria-pressed', 'false');
-        button.setAttribute('aria-expanded', 'false');
-      });
-      dialog.addEventListener('cancel', (event) => {
-        event.preventDefault();
-        closeDialog();
-      });
-      dialog.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && typeof dialog.showModal !== 'function') {
-          event.preventDefault();
-          closeDialog();
-        }
-      });
-      dialog.addEventListener('click', (event) => {
+      container.addEventListener('click', (event) => {
         const target = event.target;
         const closest = (selector) =>
           target && typeof target.closest === 'function' ? target.closest(selector) : null;
-        if (target === dialog) {
-          closeDialog();
-          return;
-        }
-        const closer = closest('[data-fusion-close]');
-        if (closer && dialog.contains(closer)) {
-          closeDialog();
-          return;
-        }
-        const sensor = closest('[data-fusion-sensor]');
-        if (sensor && dialog.contains(sensor)) {
-          pickSensor(sensor.getAttribute('data-fusion-sensor'));
-          return;
-        }
         const bg = closest('[data-fusion-bg]');
-        if (bg && dialog.contains(bg)) {
+        if (bg && container.contains(bg)) {
           pickBackground(bg.getAttribute('data-fusion-bg'));
           return;
         }
         const method = closest('[data-fusion-method]');
-        if (method && dialog.contains(method)) {
+        if (method && container.contains(method)) {
           pickMethod(method.getAttribute('data-fusion-method'));
           return;
         }
-        const cell = closest('[data-fusion-subset]');
-        if (cell && dialog.contains(cell)) pickSubset(cell.getAttribute('data-fusion-subset'));
+        const rowBtn = closest('[data-fusion-subset]');
+        if (rowBtn && container.contains(rowBtn)) {
+          pickSubset(rowBtn.getAttribute('data-fusion-subset'), true);
+        }
       });
+
+      container.addEventListener('change', (event) => {
+        const target = event.target;
+        if (!target) return;
+        if (target.id === 'fusionExample') {
+          const index = parseInt(target.value, 10);
+          if (!Number.isFinite(index) || !state.examples.length) return;
+          state.exampleIndex = Math.max(0, Math.min(state.examples.length - 1, index));
+          renderExampleMeta();
+          renderExamplePanels();
+          return;
+        }
+        const sensor =
+          typeof target.getAttribute === 'function'
+            ? target.getAttribute('data-fusion-sensor')
+            : null;
+        if (sensor) pickSensor(sensor);
+      });
+
+      container.addEventListener('keydown', (event) => {
+        const target = event.target;
+        if (!target || typeof target.getAttribute !== 'function') return;
+        const currentKey = target.getAttribute('data-fusion-subset');
+        if (!currentKey) return;
+        const idx = SUBSETS.indexOf(currentKey);
+        if (idx < 0) return;
+        let next = idx;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight')
+          next = (idx + 1) % SUBSETS.length;
+        else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft')
+          next = (idx - 1 + SUBSETS.length) % SUBSETS.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = SUBSETS.length - 1;
+        else return;
+        event.preventDefault();
+        pickSubset(SUBSETS[next], true);
+      });
+
       if (win && typeof win.addEventListener === 'function') {
         let pending = false;
         const raf =
@@ -2030,7 +1995,7 @@
             ? root.requestAnimationFrame.bind(root)
             : null;
         win.addEventListener('resize', () => {
-          if (!state.open || !state.joint) return;
+          if (!state.joint) return;
           if (!raf) {
             renderJointPlot();
             return;
@@ -2039,32 +2004,19 @@
           pending = true;
           raf(() => {
             pending = false;
-            if (state.open && state.joint) renderJointPlot();
+            if (state.joint) renderJointPlot();
           });
         });
       }
 
-      buildSkeleton();
-      const exampleSelect = get('fusionExample');
-      if (exampleSelect) {
-        exampleSelect.addEventListener('change', () => {
-          const index = parseInt(exampleSelect.value, 10);
-          if (!Number.isFinite(index) || !state.examples.length) return;
-          state.exampleIndex = Math.max(0, Math.min(state.examples.length - 1, index));
-          renderExampleMeta();
-          renderExamplePanels();
-        });
-      }
       refresh();
 
       return {
         refresh: refresh,
-        open: () => {
-          refresh();
-          showDialog();
-          renderJointPlot();
-        },
-        close: closeDialog,
+        pickSensor: pickSensor,
+        pickBackground: pickBackground,
+        pickMethod: pickMethod,
+        pickSubset: pickSubset,
         state: state,
         plotWidthUsed: () => {
           const host = get('fusionJointPlot');
@@ -2075,6 +2027,7 @@
 
     return {
       SUBSETS: SUBSETS,
+      SUBSET_LABELS: SUBSET_LABELS,
       SENSORS: SENSORS,
       BACKGROUNDS: BACKGROUNDS,
       METHODS: METHODS,
@@ -2116,6 +2069,7 @@
       fmtTickText: fmtTickText,
       jointSummary: jointSummary,
       jointRows: jointRows,
+      jointComparisonRows: jointComparisonRows,
       noteText: noteText,
       sourceItem: sourceItem,
       panelSVG: panelSVG,

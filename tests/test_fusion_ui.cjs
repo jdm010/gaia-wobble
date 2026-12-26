@@ -14,7 +14,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const FUSION_JS = path.join(ROOT, 'web', 'fusion.js');
-const FUSION_CSS = path.join(ROOT, 'web', 'fusion.css');
+const STYLE_CSS = path.join(ROOT, 'web', 'style.css');
 const DASH = '\u2013';
 const ENDASH = '\u2013';
 const EMDASH = '\u2014';
@@ -683,12 +683,9 @@ function makeJoint() {
  * ------------------------------------------------------------------ */
 
 const doc = new FakeDocument();
-const button = doc.createElement('button');
-button.id = 'fusionButton';
-doc.body.appendChild(button);
-const dialog = doc.createElement('dialog');
-dialog.id = 'fusionView';
-doc.body.appendChild(dialog);
+const container = doc.createElement('div');
+container.id = 'fusionView';
+doc.body.appendChild(container);
 
 globalThis.document = doc;
 globalThis.fusionReport = { results: makeResults(), examples: makeExamples() };
@@ -696,8 +693,8 @@ globalThis.jointReport = makeJoint();
 
 const fusion = require(FUSION_JS);
 
-const q = (selector) => dialog.querySelector(selector);
-const qa = (selector) => dialog.querySelectorAll(selector);
+const q = (selector) => container.querySelector(selector);
+const qa = (selector) => container.querySelectorAll(selector);
 const text = (id) => {
   const node = q('#' + id);
   return node ? node.textContent : '';
@@ -707,17 +704,20 @@ const click = (element) => {
   element.click();
 };
 const sensorEl = (key) => q('[data-fusion-sensor="' + key + '"]');
-const clickSensor = (key) => click(sensorEl(key));
+const toggleSensorBox = (key) => {
+  const el = sensorEl(key);
+  assert.ok(el, 'expected checkbox for ' + key);
+  if (el.hasAttribute('disabled')) return;
+  el.checked = !el.checked;
+  el.dispatchEvent(makeEvent('change'));
+};
 const clickBg = (key) => click(q('[data-fusion-bg="' + key + '"]'));
 const clickMethod = (key) => click(q('[data-fusion-method="' + key + '"]'));
 const clickSubset = (subset) => click(q('[data-fusion-subset="' + subset + '"]'));
-const selectedCells = () =>
-  qa('[data-fusion-subset]').filter((cell) => cell.getAttribute('aria-pressed') === 'true');
+const selectedRows = () =>
+  qa('[data-fusion-subset]').filter((row) => row.getAttribute('aria-pressed') === 'true');
 const app = doc.getElementById('fusionView').__fusionApp;
-const reopen = () => {
-  if (dialog.open) click(q('[data-fusion-close]'));
-  click(button);
-};
+const refreshApp = () => app.refresh();
 const ensure = (subset, bg, method) => {
   if (app.state.background !== bg) clickBg(bg);
   if (app.state.method !== method) clickMethod(method);
@@ -787,12 +787,12 @@ test('subset helpers: toggle combinations, rules and round trips', () => {
 });
 
 test('subset phrases', () => {
-  assert.equal(fusion.subsetPhrase('A'), 'star position alone');
-  assert.equal(fusion.subsetPhrase('AP'), 'star position and brightness');
-  assert.equal(fusion.subsetPhrase('AV'), 'star position and velocity');
-  assert.equal(fusion.subsetPhrase('APV'), 'star position, brightness and velocity');
-  assert.equal(fusion.subsetPhrase('AVW'), 'star position, velocity and line shape');
-  assert.equal(fusion.subsetPhrase('APVW'), 'star position, brightness, velocity and line shape');
+  assert.equal(fusion.subsetPhrase('A'), 'position alone');
+  assert.equal(fusion.subsetPhrase('AP'), 'position and brightness');
+  assert.equal(fusion.subsetPhrase('AV'), 'position and velocity');
+  assert.equal(fusion.subsetPhrase('APV'), 'position, brightness and velocity');
+  assert.equal(fusion.subsetPhrase('AVW'), 'position, velocity and line width');
+  assert.equal(fusion.subsetPhrase('APVW'), 'position, brightness, velocity and line width');
   for (const subset of fusion.SUBSETS)
     assert.equal(fusion.subsetPhrase(subset).includes(EMDASH), false);
 });
@@ -836,8 +836,8 @@ test('formatting and scale helpers', () => {
   assert.equal(fusion.fmtDecimal(null, 2), DASH);
   assert.equal(fusion.fmtGrouped(1001.25, 3), '1,001.25');
   assert.equal(fusion.fmtGrouped(900, 2), '900');
-  assert.equal(fusion.fmtMass(7.12, 6.2, 8.34), '7.1 Jupiters (6.2' + ENDASH + '8.3)');
-  assert.equal(fusion.fmtMass(null, 6.2, 8.3), '6.2' + ENDASH + '8.3 Jupiters');
+  assert.equal(fusion.fmtMass(7.12, 6.2, 8.34), '7.1 Jupiter masses (6.2' + ENDASH + '8.3)');
+  assert.equal(fusion.fmtMass(null, 6.2, 8.3), '6.2' + ENDASH + '8.3 Jupiter masses');
   assert.equal(fusion.fmtMass(null, null, null), DASH);
 
   assert.equal(
@@ -967,7 +967,7 @@ test('sentence is plain, always mentions simulations and changes with state', ()
   const cell = fusion.normalizeCell(results, 'network', 'A', 'all');
   const state = { subset: 'A', background: 'all', method: 'network' };
   const expected =
-    'In these simulations, the network using star position alone on all backgrounds finds 62.4% of companions, raises false alarms on 2.0% of lone stars and calls 57.6% of binaries planets.';
+    'Simulated test, the transformer with position alone on all backgrounds: finds 62.4% of companions, flags 2.0% of single stars and planet vs binary AUC 0.612.';
   assert.equal(fusion.sentence(state, cell), expected);
   assert.equal(
     fusion.sentence(state, fusion.rawCell(results, 'network', 'A', 'all')),
@@ -981,7 +981,7 @@ test('sentence is plain, always mentions simulations and changes with state', ()
   );
   assert.ok(
     s2.startsWith(
-      'In these simulations, the classical classifier using star position, brightness, velocity and line shape on activity backgrounds ',
+      'Simulated test, logistic regression with position, brightness, velocity and line width on activity backgrounds: ',
     ),
   );
   assert.notEqual(s2, expected);
@@ -994,14 +994,9 @@ test('sentence is plain, always mentions simulations and changes with state', ()
           { subset, background, method },
           fusion.normalizeCell(results, method, subset, background),
         );
-        assert.ok(line.startsWith('In these simulations'), line);
+        assert.ok(line.startsWith('Simulated test,'), line);
         assert.equal(line.includes(EMDASH), false, line);
         assert.equal(line.endsWith('.'), true, line);
-        assert.equal(
-          line.slice(0, -1).includes('. '),
-          false,
-          'only decimals may contain a full stop: ' + line,
-        );
         variants.add(line);
       }
     }
@@ -1011,21 +1006,21 @@ test('sentence is plain, always mentions simulations and changes with state', ()
   const missing = fusion.normalizeCell(results, 'classical', 'AVW', 'instrument');
   assert.equal(
     fusion.sentence({ subset: 'AVW', background: 'instrument', method: 'classical' }, missing),
-    'In these simulations, the classical classifier using star position, velocity and line shape on instrument backgrounds has no result for this mix.',
+    'Simulated test, logistic regression with position, velocity and line width on instrument backgrounds: no result for this mix.',
   );
 
   const partial = fusion.sentence(
     { subset: 'A', background: 'all', method: 'network' },
-    { found: { rate: 0.5 }, alarm: { rate: null }, twin: { rate: null } },
+    { found: { rate: 0.5 }, alarm: { rate: null }, twin: { rate: null }, typingAuc: null },
   );
   assert.equal(
     partial,
-    'In these simulations, the network using star position alone on all backgrounds finds 50.0% of companions.',
+    'Simulated test, the transformer with position alone on all backgrounds: finds 50.0% of companions.',
   );
   assert.equal(
     fusion
       .sentence({ subset: 'AP', background: 'quiet', method: 'network' }, null)
-      .includes('has no result'),
+      .includes('no result'),
     true,
   );
 });
@@ -1133,14 +1128,14 @@ test('example metadata formatting', () => {
     name: '900 d orbit at 20 pc',
     background: 'quiet',
     period: '900 d',
-    mass: '3.14 M_Jup',
+    mass: '3.14 Jupiter masses',
     distance: '20 pc',
     light: '49.7%',
   });
   const second = fusion.exampleMeta(examples[1]);
   assert.equal(second.period, DASH);
   assert.equal(second.distance, DASH);
-  assert.equal(second.mass, '7.5 M_Jup');
+  assert.equal(second.mass, '7.5 Jupiter masses');
   assert.equal(second.light, '49.7%');
   const bare = fusion.exampleMeta(null);
   assert.equal(bare.name, 'Simulated example');
@@ -1186,7 +1181,7 @@ test('joint report helpers tolerate missing fields', () => {
   const rows = fusion.jointRows(joint);
   assert.deepEqual(
     rows.map((r) => r.value),
-    ['1,001 d', '0.305', '43 m/s', '67\u00b0', '7.1 Jupiters (6.2' + ENDASH + '8.3)'],
+    ['1,001 d', '0.305', '43 m/s', '67\u00b0', '7.1 Jupiter masses (6.2' + ENDASH + '8.3)'],
   );
   assert.deepEqual(
     fusion.jointRows({}).map((r) => r.value),
@@ -1232,9 +1227,9 @@ test('joint report helpers tolerate missing fields', () => {
   assert.deepEqual(odd.astroCurve, [[1, 2]]);
 
   assert.ok(fusion.jointPlotSVG({}, 720).includes('No velocity data available'));
-  assert.ok(fusion.jointPlotSVG(joint, 360).includes('viewBox="0 0 360 270"'));
-  assert.ok(fusion.jointPlotSVG(joint, 720).includes('viewBox="0 0 720 330"'));
-  assert.ok(fusion.jointPlotSVG(joint, 0).includes('viewBox="0 0 720 330"'));
+  assert.ok(fusion.jointPlotSVG(joint, 360).includes('viewBox="0 0 360 250"'));
+  assert.ok(fusion.jointPlotSVG(joint, 720).includes('viewBox="0 0 720 300"'));
+  assert.ok(fusion.jointPlotSVG(joint, 0).includes('viewBox="0 0 640 300"'));
   assert.ok(fusion.jointPlotSVG(joint, 720).includes('class="fusion-curve fusion-curve--joint"'));
   assert.ok(fusion.jointPlotSVG(joint, 720).includes('class="fusion-curve fusion-curve--astro"'));
   assert.equal(
@@ -1253,8 +1248,20 @@ test('joint report helpers tolerate missing fields', () => {
   assert.ok(fusion.panelSVG({ planet: [], twin: [], unit: 'mas' }, 'Empty').includes('No data'));
 });
 
-test('no em dashes in the shipped files or tests', () => {
-  for (const file of [FUSION_JS, FUSION_CSS, __filename]) {
+test('no em dashes in the shipped web files or tests', () => {
+  const webFiles = [
+    'index.html',
+    'style.css',
+    'app.js',
+    'fusion.js',
+    'mimic.js',
+    'transfer.js',
+    'report.js',
+    'schedule.js',
+    'twins.js',
+    'scene.js',
+  ].map((name) => path.join(ROOT, 'web', name));
+  for (const file of webFiles.concat([__filename])) {
     const source = fs.readFileSync(file, 'utf8');
     assert.equal(
       source.includes(EMDASH),
@@ -1268,322 +1275,146 @@ test('no em dashes in the shipped files or tests', () => {
  * Rendering tests against the fake DOM
  * ------------------------------------------------------------------ */
 
-test('button opens the dialog and part 1 renders its initial state', () => {
+test('inline view boots with all four measurements visible by default', () => {
   assert.ok(app, 'the script boots itself when a document exists');
-  assert.equal(dialog.open, false);
-  click(button);
-  assert.equal(dialog.open, true);
-  assert.equal(button.getAttribute('aria-pressed'), 'true');
-  assert.equal(button.getAttribute('aria-haspopup'), 'dialog');
-  assert.equal(button.getAttribute('aria-controls'), 'fusionView');
-  assert.equal(dialog.getAttribute('aria-labelledby'), 'fusionTitle');
-  assert.equal(dialog.getAttribute('aria-describedby'), 'fusionLead');
+  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'APVW');
+  assert.equal(sensorEl('A').checked, true);
+  assert.equal(sensorEl('A').hasAttribute('disabled'), true);
+  for (const key of ['P', 'V', 'W']) assert.equal(sensorEl(key).checked, true);
 
-  const closer = q('.close');
-  assert.ok(closer);
-  assert.equal(closer.tagName, 'BUTTON');
-  assert.equal(closer.textContent, 'Close \u00d7');
-
-  assert.equal(sensorEl('A').getAttribute('aria-pressed'), 'true');
-  assert.equal(sensorEl('A').getAttribute('aria-disabled'), 'true');
-  for (const key of ['P', 'V', 'W'])
-    assert.equal(sensorEl(key).getAttribute('aria-pressed'), 'false');
-  assert.equal(sensorEl('W').classList.contains('is-waiting'), true);
   assert.equal(q('#fusionSentence').getAttribute('aria-live'), 'polite');
   assert.equal(
     text('fusionSentence'),
-    'In these simulations, the network using star position alone on all backgrounds finds 62.4% of companions, raises false alarms on 2.0% of lone stars and calls 57.6% of binaries planets.',
+    'Simulated test, the transformer with position, brightness, velocity and line width on all backgrounds: finds 88.0% of companions, flags 1.9% of single stars and planet vs binary AUC 0.931.',
   );
   assert.ok(text('fusionBgNote').includes('pooled'));
 
-  const reads = qa('.fusion-read');
-  assert.equal(reads.length, 3);
-  assert.equal(reads[0].querySelector('.fusion-read-big').textContent, '62.4%');
-  assert.ok(reads[0].querySelector('.fusion-read-count').textContent.includes('1,278 / 2,048'));
-  assert.ok(
-    reads[0].querySelector('.fusion-read-count').textContent.includes('injected companions'),
-  );
-  assert.equal(reads[1].querySelector('.fusion-read-big').textContent, '2.0%');
-  assert.ok(reads[1].querySelector('.fusion-read-count').textContent.includes('41 / 2,048'));
-  assert.ok(reads[1].querySelector('.fusion-read-count').textContent.includes('lone stars'));
-  assert.equal(reads[2].querySelector('.fusion-read-big').textContent, '57.6%');
-  assert.ok(reads[2].querySelector('.fusion-read-count').textContent.includes('1,180 / 2,048'));
-  assert.ok(reads[2].querySelector('.fusion-read-count').textContent.includes('injected binaries'));
-
-  // Fixed 0-100% bars for found and twin calls; labelled zoomed scale for false alarms.
-  assert.equal(reads[0].querySelector('.fusion-fill').style.width, '62.4%');
-  assert.equal(
-    reads[1].querySelector('.fusion-fill').style.width,
-    '25%',
-    '0.02 on a 0-8% zoomed scale',
-  );
-  assert.equal(reads[2].querySelector('.fusion-fill').style.width, '57.6%');
-  assert.equal(reads[0].querySelector('.fusion-ci-band').style.left, '60.3%');
-  assert.equal(
-    reads[1].querySelector('.fusion-ci-band').style.left,
-    '18.75%',
-    '0.015 on a 0-8% scale',
-  );
-  assert.equal(reads[1].querySelector('.fusion-ci-band').style.width, '15%');
-  assert.ok(
-    reads[0].querySelector('.fusion-read-foot').textContent.includes('60.3' + ENDASH + '64.5%'),
-  );
-  assert.ok(
-    reads[1].querySelector('.fusion-read-foot').textContent.includes('1.5' + ENDASH + '2.7%'),
-  );
-  assert.ok(
-    reads[1].querySelector('.fusion-read-foot').textContent.includes('0' + ENDASH + '8% zoomed'),
-  );
-  assert.ok(
-    reads[0].querySelector('.fusion-read-foot').textContent.includes('0' + ENDASH + '100% scale'),
-  );
-  assert.ok(
-    reads[2].querySelector('.fusion-read-foot').textContent.includes('0' + ENDASH + '100% scale'),
-  );
-
-  const secondary = qa('.fusion-mini-card');
-  assert.equal(secondary.length, 3);
-  assert.equal(secondary[0].querySelector('.fusion-mini-value').textContent, '70.8%');
-  assert.ok(secondary[0].textContent.includes('905 / 1,278 injected planets'));
-  assert.equal(secondary[1].querySelector('.fusion-mini-value').textContent, '97.6%');
-  assert.ok(secondary[1].textContent.includes('1,998 / 2,048 lone stars'));
-  assert.equal(secondary[2].querySelector('.fusion-mini-value').textContent, '0.612');
-  assert.ok(secondary[2].textContent.includes('0.5 = chance'));
-  assert.ok(secondary[2].querySelector('.fusion-chance'));
-  assert.equal(secondary[2].querySelector('.fusion-fill').style.width, '61.2%');
-
-  const cells = qa('[data-fusion-subset]');
+  const rows = qa('[data-fusion-subset]');
   assert.deepEqual(
-    cells.map((c) => c.getAttribute('data-fusion-subset')),
+    rows.map((r) => r.getAttribute('data-fusion-subset')),
     ['A', 'AP', 'AV', 'APV', 'AVW', 'APVW'],
   );
-  assert.equal(cells.length, 6);
-  assert.equal(selectedCells().length, 1);
-  assert.equal(selectedCells()[0].getAttribute('data-fusion-subset'), 'A');
-  assert.ok(cells[0].textContent.includes('Selected'));
-  assert.equal(cells[0].querySelector('.fusion-mini-fill').style.width, '62.4%');
-  assert.equal(
-    cells[0].querySelectorAll('.fusion-mini-fill')[1].style.width,
-    '25%',
-    'small multiples share the zoomed false-alarm scale',
+  assert.equal(selectedRows().length, 1);
+  assert.equal(selectedRows()[0].getAttribute('data-fusion-subset'), 'APVW');
+  assert.ok(rows[5].textContent.includes('All four'));
+  assert.ok(rows[0].textContent.includes('Position'));
+  assert.ok(rows[4].textContent.includes('Position, velocity, line width'));
+
+  const tableRows = qa('#fusionRows tr');
+  assert.equal(tableRows.length, 6);
+  assert.ok(tableRows[0].textContent.includes('2.0%'));
+  assert.ok(tableRows[0].textContent.includes('41 / 2,048'));
+  assert.ok(tableRows[0].textContent.includes('57.6%'));
+  assert.ok(tableRows[0].textContent.includes('1,180 / 2,048'));
+  assert.ok(tableRows[0].textContent.includes('0.612'));
+  assert.ok(tableRows[5].textContent.includes('88.0%'));
+  assert.ok(tableRows[5].textContent.includes('0.931'));
+
+  const panels = qa('.ex-panel');
+  assert.equal(panels.length, 4);
+  assert.deepEqual(
+    panels.map((panel) => panel.classList.contains('is-off')),
+    [false, false, false, false],
+    'all four example panels including line width are visible by default',
   );
-  const ap = fusion.normalizeCell(globalThis.fusionReport.results, 'network', 'AP', 'all');
-  assert.equal(
-    cells[1].querySelector('.fusion-mini-fill').style.width,
-    fusion.coord(ap.found.rate, 1),
-  );
-  assert.ok(
-    cells[1]
-      .getAttribute('aria-label')
-      .startsWith('AP, star position and brightness: 70.0% of companions found'),
-  );
-  assert.deepEqual(app.state.fpr, { max: 0.08, label: '8%' });
 });
 
-test('sensor toggles obey the rules and update sentence, readings and strip', () => {
+test('sensor checkboxes obey dependency rules and dim matching panels', () => {
   ensure('A', 'all', 'network');
-  clickSensor('P');
-  assert.equal(sensorEl('P').getAttribute('aria-pressed'), 'true');
+  toggleSensorBox('P');
   assert.equal(fusion.subsetFromToggles(app.state.toggles), 'AP');
-  assert.equal(
-    text('fusionSentence'),
-    fusion.sentence(
-      { subset: 'AP', background: 'all', method: 'network' },
-      fusion.normalizeCell(globalThis.fusionReport.results, 'network', 'AP', 'all'),
-    ),
-  );
-  assert.ok(
-    text('fusionSentence').startsWith(
-      'In these simulations, the network using star position and brightness on all backgrounds finds 70.0%',
-    ),
-  );
-  assert.equal(selectedCells().length, 1);
-  assert.equal(selectedCells()[0].getAttribute('data-fusion-subset'), 'AP');
-  assert.equal(q('.fusion-read .fusion-read-big').textContent, '70.0%');
-  assert.equal(q('.fusion-read .fusion-fill').style.width, '70%');
+  assert.equal(selectedRows()[0].getAttribute('data-fusion-subset'), 'AP');
+  assert.ok(text('fusionSentence').includes('position and brightness'));
+  assert.ok(text('fusionSentence').includes('finds 70.0%'));
 
-  clickSensor('W');
-  assert.equal(
-    sensorEl('V').getAttribute('aria-pressed'),
-    'true',
-    'line shape switches velocity on',
-  );
-  assert.equal(sensorEl('W').getAttribute('aria-pressed'), 'true');
+  toggleSensorBox('W');
+  assert.equal(sensorEl('V').checked, true, 'line width turns velocity on');
+  assert.equal(sensorEl('W').checked, true);
   assert.equal(fusion.subsetFromToggles(app.state.toggles), 'APVW');
-  assert.equal(sensorEl('W').classList.contains('is-waiting'), false);
-  assert.equal(selectedCells()[0].getAttribute('data-fusion-subset'), 'APVW');
-  assert.ok(
-    text('fusionSentence').includes(
-      'using star position, brightness, velocity and line shape on all backgrounds finds 88.0%',
-    ),
-  );
-  assert.equal(qa('.fusion-read')[2].querySelector('.fusion-read-big').textContent, '5.0%');
-  assert.equal(qa('.fusion-read')[2].querySelector('.fusion-fill').style.width, '5%');
 
-  clickSensor('V');
-  assert.equal(sensorEl('V').getAttribute('aria-pressed'), 'false');
-  assert.equal(
-    sensorEl('W').getAttribute('aria-pressed'),
-    'false',
-    'turning velocity off turns line shape off',
-  );
+  toggleSensorBox('V');
+  assert.equal(sensorEl('V').checked, false);
+  assert.equal(sensorEl('W').checked, false, 'turning velocity off turns line width off');
   assert.equal(fusion.subsetFromToggles(app.state.toggles), 'AP');
-  assert.equal(selectedCells()[0].getAttribute('data-fusion-subset'), 'AP');
 
   ensure('A', 'all', 'network');
-  clickSensor('W');
-  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'AVW');
-  assert.equal(sensorEl('V').getAttribute('aria-pressed'), 'true');
-  clickSensor('V');
-  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'A');
-  assert.equal(sensorEl('W').getAttribute('aria-pressed'), 'false');
-  assert.equal(sensorEl('W').classList.contains('is-waiting'), true);
-
-  ensure('A', 'all', 'network');
-  clickSensor('A');
-  assert.equal(
-    fusion.subsetFromToggles(app.state.toggles),
-    'A',
-    'star position cannot be switched off',
-  );
-  assert.equal(sensorEl('A').getAttribute('aria-pressed'), 'true');
-
-  ensure('AP', 'all', 'network');
-  clickSensor('A');
-  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'AP');
+  toggleSensorBox('A');
+  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'A', 'position stays locked on');
 });
 
-test('small multiples select a subset, highlight it and keep focus', () => {
+test('table rows select a subset, support keyboard arrows and keep focus', () => {
   ensure('A', 'all', 'network');
-  const target = q('[data-fusion-subset="AVW"]');
-  target.focus();
-  click(target);
+  const rowBtn = q('[data-fusion-subset="AVW"]');
+  rowBtn.focus();
+  click(rowBtn);
   assert.deepEqual(app.state.toggles, { A: true, P: false, V: true, W: true });
-  assert.equal(
-    doc.activeElement,
-    q('[data-fusion-subset="AVW"]'),
-    'focus returns to the rebuilt selected card',
-  );
+  assert.equal(doc.activeElement, q('[data-fusion-subset="AVW"]'));
   assert.equal(q('[data-fusion-subset="AVW"]').getAttribute('aria-pressed'), 'true');
-  assert.equal(q('[data-fusion-subset="AVW"]').classList.contains('is-selected'), true);
-  assert.equal(selectedCells().length, 1);
-  assert.equal(sensorEl('V').getAttribute('aria-pressed'), 'true');
-  assert.equal(sensorEl('W').getAttribute('aria-pressed'), 'true');
-  assert.equal(sensorEl('P').getAttribute('aria-pressed'), 'false');
-  assert.equal(
-    text('fusionSentence'),
-    fusion.sentence(
-      { subset: 'AVW', background: 'all', method: 'network' },
-      fusion.normalizeCell(globalThis.fusionReport.results, 'network', 'AVW', 'all'),
-    ),
-  );
+  assert.equal(selectedRows().length, 1);
 
-  const labels = qa('[data-fusion-subset]').map((cell) => cell.getAttribute('aria-label'));
-  assert.equal(new Set(labels).size, 6);
-  assert.ok(
-    labels[4].includes('AVW (selected)') ||
-      labels[4].includes('AVW, star position, velocity and line shape') ||
-      labels[4].startsWith('AVW, '),
-  );
-  assert.ok(labels[4].endsWith('Selected.'));
-
-  clickSubset('APVW');
-  assert.deepEqual(app.state.toggles, { A: true, P: true, V: true, W: true });
-  assert.equal(q('[data-fusion-subset="APVW"]').getAttribute('aria-pressed'), 'true');
-  assert.ok(text('fusionSentence').includes('finds 88.0% of companions'));
-  assert.ok(text('fusionSentence').includes('calls 5.0% of binaries planets'));
-
-  // Clicking the already selected card is a no-op and keeps focus.
-  const selected = q('[data-fusion-subset="APVW"]');
-  selected.focus();
-  click(selected);
+  const down = makeEvent('keydown');
+  down.key = 'ArrowDown';
+  q('[data-fusion-subset="AVW"]').dispatchEvent(down);
+  assert.equal(down.defaultPrevented, true);
+  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'APVW');
   assert.equal(doc.activeElement, q('[data-fusion-subset="APVW"]'));
+
+  const home = makeEvent('keydown');
+  home.key = 'Home';
+  q('[data-fusion-subset="APVW"]').dispatchEvent(home);
+  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'A');
+
+  const end = makeEvent('keydown');
+  end.key = 'End';
+  q('[data-fusion-subset="A"]').dispatchEvent(end);
+  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'APVW');
+
+  const up = makeEvent('keydown');
+  up.key = 'ArrowUp';
+  q('[data-fusion-subset="APVW"]').dispatchEvent(up);
+  assert.equal(fusion.subsetFromToggles(app.state.toggles), 'AVW');
 });
 
-test('background and method controls update metrics and show dashes for nulls', () => {
+test('background and classifier controls update table and show dashes for nulls', () => {
   ensure('AVW', 'activity', 'network');
-  const activity = fusion.normalizeCell(
-    globalThis.fusionReport.results,
-    'network',
-    'AVW',
-    'activity',
-  );
-  assert.equal(
-    text('fusionSentence'),
-    fusion.sentence({ subset: 'AVW', background: 'activity', method: 'network' }, activity),
-  );
   assert.equal(q('[data-fusion-bg="activity"]').getAttribute('aria-pressed'), 'true');
-  assert.ok(text('fusionBgNote').includes('starspots'));
-  assert.equal(qa('.fusion-read')[0].querySelector('.fusion-read-big').textContent, '82.0%');
-  assert.equal(
-    qa('.fusion-read')[1].querySelector('.fusion-fill').style.width,
-    '40%',
-    '0.032 on the fixed 0-8% zoomed scale',
-  );
+  assert.ok(text('fusionBgNote').includes('Starspots'));
+  assert.ok(text('fusionSentence').includes('82.0%'));
 
-  // classical / AVW / instrument is the null cell in the mock data.
   clickMethod('classical');
   clickBg('instrument');
   assert.equal(q('[data-fusion-method="classical"]').getAttribute('aria-pressed'), 'true');
   assert.equal(q('[data-fusion-bg="instrument"]').getAttribute('aria-pressed'), 'true');
-  assert.ok(text('fusionBgNote').includes('scan-angle'));
-  const reads = qa('.fusion-read');
-  const expected =
-    'In these simulations, the classical classifier using star position, velocity and line shape on instrument backgrounds has no result for this mix.';
-  assert.equal(text('fusionSentence'), expected);
-  for (const card of reads) {
-    assert.equal(card.querySelector('.fusion-read-big').textContent, DASH);
-    assert.equal(card.querySelectorAll('.fusion-fill').length, 0);
-    assert.ok(card.querySelector('.fusion-read-count').textContent.includes(DASH + ' / ' + DASH));
-    assert.ok(card.querySelector('.fusion-read-foot').textContent.includes('95% CI ' + DASH));
-  }
-  for (const card of qa('.fusion-mini-card')) {
-    assert.equal(card.querySelector('.fusion-mini-value').textContent, DASH);
-    assert.equal(card.querySelectorAll('.fusion-fill').length, 0);
-  }
-  assert.ok(
-    q('[data-fusion-subset="AVW"]')
-      .getAttribute('aria-label')
-      .includes('typing AUC ' + DASH),
-    'null typing AUC shows a dash',
-  );
-  assert.ok(
-    q('[data-fusion-subset="A"]').getAttribute('aria-label').includes('4.7% of lone stars flagged'),
-    'other cells still show their own numbers',
+  assert.ok(text('fusionBgNote').includes('Scan-angle'));
+  assert.equal(
+    text('fusionSentence'),
+    'Simulated test, logistic regression with position, velocity and line width on instrument backgrounds: no result for this mix.',
   );
 
-  ensure('A', 'all', 'classical');
-  assert.ok(
-    qa('.fusion-read')[1]
-      .querySelector('.fusion-read-foot')
-      .textContent.includes('0' + ENDASH + '8% zoomed'),
-    'zoom scale stays pooled across states',
-  );
-  assert.equal(q('[data-fusion-method="network"]').getAttribute('aria-pressed'), 'false');
-  clickMethod('network');
-  assert.equal(q('[data-fusion-method="network"]').getAttribute('aria-pressed'), 'true');
+  const avwRow = qa('#fusionRows tr')[4];
+  assert.ok(avwRow.textContent.includes(DASH));
+  assert.equal(avwRow.textContent.includes('NaN'), false);
+  assert.equal(avwRow.textContent.includes('undefined'), false);
+  assert.equal(avwRow.querySelectorAll('.fusion-dot--planet').length, 0);
+
+  ensure('APVW', 'all', 'network');
 });
 
-test('example viewer: four panels, overlay marks, dimming and escaping', () => {
+test('example viewer renders four panels, dims switched-off ones and escapes markup', () => {
   ensure('A', 'all', 'network');
   const select = q('#fusionExample');
   assert.ok(select);
   const options = select.querySelectorAll('option');
   assert.equal(options.length, 2);
   assert.equal(options[0].textContent, '900 d orbit at 20 pc');
-  assert.equal(
-    options[1].textContent,
-    '<img src=x onerror=alert(1)> twin "quoted"',
-    'markup in a name stays text',
-  );
-  assert.equal(qa('img').length, 0, 'no escaped markup becomes an element');
+  assert.equal(options[1].textContent, '<img src=x onerror=alert(1)> twin "quoted"');
+  assert.equal(qa('img').length, 0);
 
   const meta = text('fusionExMeta');
-  for (const expected of ['quiet', '900 d', '3.14 M_Jup', '20 pc', '49.7%'])
+  for (const expected of ['quiet', '900 d', '3.14 Jupiter masses', '20 pc', '49.7%'])
     assert.ok(meta.includes(expected), 'meta missing ' + expected);
 
-  let panels = qa('.fusion-ex-panel');
-  assert.equal(panels.length, 4);
+  let panels = qa('.ex-panel');
   assert.deepEqual(
     panels.map((p) => p.getAttribute('data-panel')),
     ['residual', 'brightness', 'velocity', 'width'],
@@ -1592,243 +1423,120 @@ test('example viewer: four panels, overlay marks, dimming and escaping', () => {
     panels.map((p) => p.classList.contains('is-off')),
     [false, true, true, true],
   );
-  assert.equal(panels.filter((p) => p.querySelector('.fusion-off-tag')).length, 3);
+  assert.equal(panels.filter((p) => p.querySelector('.ex-off-note')).length, 3);
   assert.equal(panels[0].querySelectorAll('.fusion-dot--planet').length, 5);
   assert.equal(panels[0].querySelectorAll('.fusion-dot--twin').length, 5);
   assert.equal(panels[1].querySelectorAll('.fusion-dot--planet').length, 0);
   assert.equal(panels[1].querySelectorAll('.fusion-dot--twin').length, 5);
-  assert.equal(panels[2].querySelectorAll('.fusion-dot--planet').length, 4);
-  assert.equal(panels[2].querySelectorAll('.fusion-dot--twin').length, 4);
-  assert.equal(panels[3].querySelectorAll('.fusion-dot--planet').length, 4);
-  assert.equal(panels[3].querySelectorAll('.fusion-dot--twin').length, 4);
-  assert.ok(
-    panels[1]
-      .querySelector('svg')
-      .getAttribute('aria-label')
-      .includes('Brightness sensor off, panel dimmed'),
-  );
-  assert.ok(
-    panels[0].querySelector('svg').getAttribute('aria-label').includes('Star position sensor on'),
-  );
 
-  // Brightness and velocity on: those panels light up; line shape stays dim.
-  clickSensor('P');
-  clickSensor('V');
-  panels = qa('.fusion-ex-panel');
+  toggleSensorBox('W');
+  panels = qa('.ex-panel');
   assert.deepEqual(
     panels.map((p) => p.classList.contains('is-off')),
-    [false, false, false, true],
-  );
-  assert.equal(qa('.fusion-off-tag').length, 1);
-  assert.ok(
-    panels[1].querySelector('svg').getAttribute('aria-label').includes('Brightness sensor on'),
-  );
-  assert.ok(
-    panels[2].querySelector('svg').getAttribute('aria-label').includes('Velocity sensor on'),
+    [false, true, false, false],
   );
 
-  // Line shape on (also turns velocity on if it were off).
-  clickSensor('W');
-  panels = qa('.fusion-ex-panel');
-  assert.deepEqual(
-    panels.map((p) => p.classList.contains('is-off')),
-    [false, false, false, false],
-  );
-  assert.equal(qa('.fusion-off-tag').length, 0);
-
-  // Switch to the second example.
   select.value = '1';
   select.dispatchEvent(makeEvent('change'));
-  const meta2 = text('fusionExMeta');
-  assert.ok(meta2.includes('7.5 M_Jup'));
-  assert.ok(meta2.includes('49.7%'));
+  assert.ok(text('fusionExMeta').includes('7.5 Jupiter masses'));
   assert.ok(
     q('#fusionExMeta')
-      .querySelectorAll('b')
+      .querySelectorAll('dd')
       .some((node) => node.textContent === '<b>activity</b>'),
-    'background markup is shown as text',
   );
   assert.equal(qa('img').length, 0);
-  assert.equal(
-    qa('.fusion-ex-panel b').some((node) => node.textContent === 'activity'),
-    false,
-  );
-  panels = qa('.fusion-ex-panel');
-  assert.equal(panels[0].querySelectorAll('.fusion-dot--planet').length, 3);
-  assert.equal(panels[0].querySelectorAll('.fusion-dot--twin').length, 3);
-  assert.equal(panels[1].querySelectorAll('.fusion-dot--planet').length, 3);
-  assert.equal(panels[1].querySelectorAll('.fusion-dot--twin').length, 3);
-  assert.equal(panels[3].querySelectorAll('.fusion-dot--planet').length, 3);
-  assert.equal(panels[3].querySelectorAll('.fusion-dot--twin').length, 3);
 
-  // Back to the first example and reset sensors.
   select.value = '0';
   select.dispatchEvent(makeEvent('change'));
-  assert.ok(text('fusionExMeta').includes('900 d'));
-  ensure('A', 'all', 'network');
-  assert.deepEqual(
-    qa('.fusion-ex-panel').map((p) => p.classList.contains('is-off')),
-    [false, true, true, true],
-  );
+  ensure('APVW', 'all', 'network');
 });
 
-test('real star part renders velocities, curves, table, notes and sources', () => {
-  reopen();
-  const section = q('#fusionJoint');
+test('HD 81040 section renders velocities, comparison table, escaped notes and safe links', () => {
+  refreshApp();
+  const section = q('#hd81040');
   assert.equal(section.hidden, false);
   const legend = text('fusionJointLegend');
-  for (const expected of ['Lick', 'HIRES', 'CORALIE', 'Joint fit', 'From astrometry alone'])
+  for (const expected of ['Lick', 'HIRES', 'CORALIE', 'Joint fit', 'Position only'])
     assert.ok(legend.includes(expected), 'legend missing ' + expected);
 
   const svg = q('#fusionJointPlot').querySelector('svg');
   assert.ok(svg);
-  assert.equal(svg.getAttribute('viewBox'), '0 0 720 330');
-  const curves = svg.querySelectorAll('.fusion-curve');
-  assert.equal(curves.length, 2);
   assert.equal(svg.querySelectorAll('.fusion-curve--joint').length, 1);
   assert.equal(svg.querySelectorAll('.fusion-curve--astro').length, 1);
-  // Five valid rows: four with error bars (three lines each), two Lick circles, two HIRES squares, one CORALIE diamond.
   assert.equal(svg.querySelectorAll('line[opacity="0.85"]').length, 12);
-  assert.equal(
-    svg.querySelectorAll('rect').length,
-    3,
-    'plot background plus two square HIRES markers',
-  );
+  assert.equal(svg.querySelectorAll('rect').length, 2, 'two square HIRES markers');
   assert.equal(svg.querySelectorAll('circle').length, 2, 'two round Lick markers');
-  assert.equal(
-    svg.querySelectorAll('path').length,
-    3,
-    'two curve paths plus one diamond CORALIE marker',
-  );
-  assert.ok(
-    svg
-      .getAttribute('aria-label')
-      .includes('5 measurements with error bars from Lick, HIRES, CORALIE'),
-  );
+  assert.equal(svg.querySelectorAll('path').length, 3, 'two curves plus one diamond marker');
 
   const table = text('fusionJointTable');
-  for (const expected of [
-    '1,001 d',
-    '0.305',
-    '43 m/s',
-    '67\u00b0',
-    '7.1 Jupiters (6.2' + ENDASH + '8.3)',
-  ])
+  for (const expected of ['1,001', '0.3', '43', '67°', '7.1 Jupiter masses (6.2' + ENDASH + '8.3)'])
     assert.ok(table.includes(expected), 'table missing ' + expected);
-  assert.equal(q('#fusionJointTable').querySelectorAll('th[scope="row"]').length, 5);
 
-  const notes = qa('.fusion-notes li');
-  assert.equal(notes.length, 2);
-  assert.equal(notes[1].textContent, '<script>alert(1)</script> is shown as plain text');
-  assert.equal(qa('.fusion-notes script').length, 0);
+  const notes = qa('#fusionJointFoot .disclosure-body li');
+  assert.ok(
+    notes.some((li) => li.textContent === '<script>alert(1)</script> is shown as plain text'),
+  );
+  assert.equal(qa('#fusionJointFoot script').length, 0);
 
-  const links = qa('.fusion-sources a');
+  const links = qa('.joint-sources a');
   assert.equal(links.length, 1);
   assert.equal(links[0].getAttribute('href'), 'https://example.org/hd81040');
-  assert.equal(links[0].getAttribute('target'), '_blank');
   assert.equal(links[0].getAttribute('rel'), 'noopener noreferrer');
-  assert.equal(links[0].textContent, 'Sozzetti et al. 2006');
-  const plain = qa('.fusion-sources span');
-  assert.equal(plain.length, 1);
-  assert.equal(plain[0].textContent, 'Unsafe link');
-  assert.ok(text('fusionJointFoot').includes('measured, not simulated'));
+  assert.equal(qa('.joint-sources span').length, 1);
+  assert.equal(qa('.joint-sources span')[0].textContent, 'Unsafe link');
 });
 
-test('missing joint fields are tolerated and an undefined jointReport hides part 3', () => {
+test('missing joint fields are tolerated and undefined jointReport hides HD 81040', () => {
   globalThis.jointReport = {
     joint: { period: 500 },
     rv: [{ t: 1, v: 2 }],
     notes: ['Only one note'],
   };
-  reopen();
-  assert.equal(q('#fusionJoint').hidden, false);
-  const table = text('fusionJointTable');
-  assert.ok(table.includes('500 d'));
-  assert.ok(table.includes(DASH));
+  refreshApp();
+  assert.equal(q('#hd81040').hidden, false);
+  assert.ok(text('fusionJointTable').includes('500'));
+  assert.ok(text('fusionJointTable').includes(DASH));
   assert.equal(qa('.fusion-curve').length, 0);
-  assert.equal(q('#fusionJointPlot').querySelectorAll('svg').length, 1);
-  assert.equal(qa('.fusion-notes li').length, 1);
-  assert.equal(qa('.fusion-sources').length, 0);
   assert.ok(text('fusionJointLegend').includes('Instrument'));
 
   delete globalThis.jointReport;
-  reopen();
-  assert.equal(
-    q('#fusionJoint').hidden,
-    true,
-    'the whole part is hidden when jointReport is undefined',
-  );
-
-  globalThis.jointReport = null;
-  reopen();
-  assert.equal(q('#fusionJoint').hidden, true);
+  refreshApp();
+  assert.equal(q('#hd81040').hidden, true);
 
   globalThis.jointReport = makeJoint();
-  reopen();
-  assert.equal(q('#fusionJoint').hidden, false);
-  assert.equal(q('#fusionJointPlot').querySelector('svg').getAttribute('viewBox'), '0 0 720 330');
+  refreshApp();
+  assert.equal(q('#hd81040').hidden, false);
 });
 
-test('missing fusionReport shows empty states without breaking the other parts', () => {
+test('missing fusionReport shows empty states without breaking HD 81040', () => {
   const saved = globalThis.fusionReport;
   delete globalThis.fusionReport;
-  reopen();
+  refreshApp();
   assert.equal(q('#fusionLab').hidden, true);
   assert.equal(q('#fusionEmpty').hidden, false);
-  assert.ok(text('fusionEmpty').includes('Simulation results are not available.'));
   assert.equal(q('#fusionExampleBox').hidden, true);
   assert.equal(q('#fusionExEmpty').hidden, false);
-  assert.equal(q('#fusionJoint').hidden, false);
+  assert.equal(q('#hd81040').hidden, false);
 
-  // Part 1 with results but no examples keeps part 2 empty.
   globalThis.fusionReport = { results: saved.results, examples: [] };
-  reopen();
+  refreshApp();
   assert.equal(q('#fusionLab').hidden, false);
   assert.equal(q('#fusionExampleBox').hidden, true);
   assert.equal(q('#fusionExEmpty').hidden, false);
 
   globalThis.fusionReport = saved;
-  reopen();
+  refreshApp();
   assert.equal(q('#fusionLab').hidden, false);
   assert.equal(q('#fusionExampleBox').hidden, false);
   assert.equal(q('#fusionExEmpty').hidden, true);
-  ensure('A', 'all', 'network');
-});
-
-test('close button, backdrop click, cancel event and focus return', () => {
-  reopen();
-  assert.equal(dialog.open, true);
-  click(q('.close'));
-  assert.equal(dialog.open, false);
-  assert.equal(button.getAttribute('aria-pressed'), 'false');
-  assert.equal(doc.activeElement, button, 'focus returns to the opener');
-
-  reopen();
-  const backdrop = makeEvent('click');
-  backdrop.target = dialog;
-  dialog.dispatchEvent(backdrop);
-  assert.equal(dialog.open, false);
-
-  reopen();
-  const cancel = makeEvent('cancel', false);
-  dialog.dispatchEvent(cancel);
-  assert.equal(cancel.defaultPrevented, true);
-  assert.equal(dialog.open, false);
-  assert.equal(button.getAttribute('aria-pressed'), 'false');
-
-  reopen();
-  click(q('#fusionSentence'));
-  assert.equal(dialog.open, true, 'clicks inside the content keep the dialog open');
+  ensure('APVW', 'all', 'network');
 });
 
 test('mount accepts injected reports and normalizes percent-scaled rates', () => {
   const doc2 = new FakeDocument();
-  const btn2 = doc2.createElement('button');
-  btn2.id = 'fusionButton';
-  doc2.body.appendChild(btn2);
-  const dlg2 = doc2.createElement('dialog');
-  dlg2.id = 'fusionView';
-  doc2.body.appendChild(dlg2);
+  const host2 = doc2.createElement('div');
+  host2.id = 'fusionView';
+  doc2.body.appendChild(host2);
   const report = {
     results: {
       network: {
@@ -1855,132 +1563,30 @@ test('mount accepts injected reports and normalizes percent-scaled rates', () =>
   };
   const app2 = fusion.mount({
     document: doc2,
-    button: btn2,
-    dialog: dlg2,
+    container: host2,
     window: null,
     getFusionReport: () => report,
     getJointReport: () => null,
   });
-  btn2.click();
-  assert.equal(dlg2.open, true);
-  const reads = dlg2.querySelectorAll('.fusion-read');
-  assert.equal(reads[0].querySelector('.fusion-read-big').textContent, '60.0%');
-  assert.equal(reads[1].querySelector('.fusion-read-big').textContent, '5.0%');
-  assert.equal(reads[2].querySelector('.fusion-read-big').textContent, '20.0%');
-  assert.equal(
-    reads[1].querySelector('.fusion-fill').style.width,
-    '41.67%',
-    '0.05 on a 0-12% zoomed scale',
-  );
-  assert.ok(
-    reads[1].querySelector('.fusion-read-foot').textContent.includes('0' + ENDASH + '12% zoomed'),
-  );
-  assert.equal(
-    dlg2.querySelectorAll('.fusion-mini-card')[0].querySelector('.fusion-mini-value').textContent,
-    DASH,
-    'missing planet_called shows a dash',
-  );
-  assert.equal(dlg2.querySelector('#fusionJoint').hidden, true);
-  assert.equal(dlg2.querySelector('#fusionExampleBox').hidden, true);
-  assert.equal(dlg2.querySelector('#fusionLab').hidden, false);
-  // The second dialog only knows A, so the other strip cells render dashes.
-  const cells = dlg2.querySelectorAll('[data-fusion-subset]');
-  assert.equal(cells.length, 6);
-  assert.ok(cells[1].getAttribute('aria-label').includes('– of companions found'));
+  const firstRow = host2.querySelectorAll('#fusionRows tr')[0];
+  assert.ok(firstRow.textContent.includes('60.0%'));
+  assert.ok(firstRow.textContent.includes('5.0%'));
+  assert.ok(firstRow.textContent.includes('20.0%'));
+  assert.ok(firstRow.textContent.includes('0.700'));
+  assert.equal(host2.querySelector('#hd81040').hidden, true);
+  assert.equal(host2.querySelector('#fusionExampleBox').hidden, true);
+  assert.equal(host2.querySelector('#fusionLab').hidden, false);
   assert.equal(app2.state.fpr.max, 0.12);
 });
 
-test('bars animate from the previous value when requestAnimationFrame exists', () => {
-  assert.equal(typeof globalThis.requestAnimationFrame, 'undefined');
-  const queue = [];
-  globalThis.requestAnimationFrame = (callback) => {
-    queue.push(callback);
-    return queue.length;
-  };
-  try {
-    const doc3 = new FakeDocument();
-    const btn3 = doc3.createElement('button');
-    btn3.id = 'fusionButton';
-    doc3.body.appendChild(btn3);
-    const dlg3 = doc3.createElement('dialog');
-    dlg3.id = 'fusionView';
-    doc3.body.appendChild(dlg3);
-    const mk = (tpr, tp, twin) => ({
-      detect: {
-        tp: tp,
-        pos: 100,
-        tpr: tpr,
-        tpr_ci: [tpr - 0.05, tpr + 0.05],
-        fp: 2,
-        neg: 100,
-        fpr: 0.02,
-        fpr_ci: [0.005, 0.04],
-      },
-      typing_auc: 0.7,
-      twin_called: { count: twin, total: 100, rate: 0.5, ci: [0.4, 0.6] },
-    });
-    const report = {
-      results: { network: { A: { all: mk(0.5, 50, 10) }, AP: { all: mk(0.8, 80, 30) } } },
-      examples: [],
-    };
-    fusion.mount({
-      document: doc3,
-      button: btn3,
-      dialog: dlg3,
-      window: null,
-      getFusionReport: () => report,
-      getJointReport: () => null,
-    });
-    btn3.click();
-    const fillA = dlg3.querySelector('.fusion-fill');
-    assert.equal(fillA.style.width, '0%', 'first paint starts at zero');
-    assert.ok(queue.length > 0, 'animation frames were requested');
-    while (queue.length) queue.shift()();
-    assert.equal(dlg3.querySelector('.fusion-read .fusion-fill').style.width, '50%');
-
-    // Switching to AP re-renders the bars. They start from the previous width, then move to the new one.
-    dlg3.querySelector('[data-fusion-subset="AP"]').click();
-    const fillB = dlg3.querySelector('.fusion-read .fusion-fill');
-    assert.equal(fillB.style.width, '50%', 'new element starts from the previous value');
-    assert.equal(fillB.getAttribute('data-target'), '80%');
-    assert.ok(queue.length > 0);
-    while (queue.length) queue.shift()();
-    assert.equal(dlg3.querySelector('.fusion-read .fusion-fill').style.width, '80%');
-
-    // A null cell resets the cache for its bars and draws no fill.
-    dlg3.querySelector('[data-fusion-subset="A"]').click();
-    while (queue.length) queue.shift()();
-    assert.equal(dlg3.querySelector('.fusion-read .fusion-fill').style.width, '50%');
-  } finally {
-    delete globalThis.requestAnimationFrame;
-  }
-});
-
-test('stylesheet is scoped under #fusionView and respects reduced motion', () => {
-  const css = fs.readFileSync(FUSION_CSS, 'utf8');
-  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*([{}:;,()!])\s*/g, '$1');
-  const selectors = [];
-  const ruleRe = /([^{}]+)\{[^{}]*\}/g;
-  let match;
-  while ((match = ruleRe.exec(stripped))) {
-    const prelude = match[1].trim();
-    if (prelude.startsWith('@')) continue;
-    for (const selector of prelude.split(',')) selectors.push(selector.trim());
-  }
-  assert.ok(selectors.length > 80, 'parsed ' + selectors.length + ' selectors');
-  for (const selector of selectors)
-    assert.ok(selector.startsWith('#fusionView'), 'unscoped selector: ' + selector);
-  assert.ok(
-    /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*transition:none!important/.test(stripped),
-    'reduced motion disables transitions',
-  );
-  assert.ok(
-    stripped.includes('.fusion-fill{') && stripped.includes('transition:width'),
-    'fill bars transition their width',
-  );
-  assert.ok(stripped.includes('.fusion-mini-fill{') && stripped.includes('prefers-reduced-motion'));
+test('stylesheet respects reduced motion and avoids banned decoration', () => {
+  const css = fs.readFileSync(STYLE_CSS, 'utf8');
+  assert.ok(css.includes('prefers-reduced-motion: reduce'));
+  assert.equal(/box-shadow|text-shadow|linear-gradient|radial-gradient/i.test(css), false);
+  assert.equal(/text-transform\s*:\s*uppercase/i.test(css), false);
+  assert.equal(/border-radius\s*:\s*999/i.test(css), false);
   const js = fs.readFileSync(FUSION_JS, 'utf8');
-  assert.ok(js.includes('aria-live="polite"'), 'sentence is a live region');
-  assert.ok(js.includes('aria-pressed'), 'toggles expose pressed state');
-  assert.ok(js.includes('showModal'), 'dialog uses showModal');
+  assert.ok(js.includes('aria-live="polite"'));
+  assert.ok(js.includes('aria-pressed'));
+  assert.equal(js.includes('showModal'), false);
 });

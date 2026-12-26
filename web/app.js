@@ -184,8 +184,7 @@ function update() {
   $('challenge').textContent = blind ? 'Skip case' : 'Blind test';
   $('cloud').setAttribute('aria-pressed', showCloud);
   $('create').setAttribute('aria-pressed', lab);
-  $('observe').setAttribute('aria-pressed', !lab && !selected);
-  $('browse').setAttribute('aria-pressed', !!selected);
+  $('observe').setAttribute('aria-pressed', !lab);
   $('sky').style.cursor = lab ? 'grab' : 'default';
   document.querySelector('.badge').textContent = blind
     ? 'Simulated, sky plane'
@@ -194,7 +193,7 @@ function update() {
       : actual
         ? 'Gaia DR4, sky plane'
         : 'Simulated, sky plane';
-  document.querySelector('h1').textContent = blind
+  document.querySelector('.canvas-title').textContent = blind
     ? 'Unknown system'
     : lab
       ? 'Planet builder'
@@ -206,7 +205,7 @@ function update() {
   $('verdict').textContent = lab
     ? 'Live circular fit'
     : actual
-      ? 'Simplified fit. See Prediction test for the full reduction.'
+      ? 'Simplified fit. See Earlier experiments for the stricter reduction.'
       : 'Simulated measurements';
   $('scoreLabel').textContent = s.summary
     ? 'Published period'
@@ -330,16 +329,56 @@ $('reveal').onclick = () => {
   revealed = !revealed;
   update();
 };
-$('about').onclick = () => $('notes').showModal();
-document.querySelectorAll('.close').forEach((b) => (b.onclick = () => b.parentElement.close()));
 $('bench').textContent =
-  'On the 600 development simulations the sequence transformer scored ' +
+  'On the 600 development simulations, the first transformer scored ' +
   (100 * transformer.accuracy).toFixed(1) +
-  '% accuracy, the summary-feature network ' +
+  '% accuracy, the summary-feature MLP scored ' +
   (100 * demo.metrics.accuracy).toFixed(1) +
-  '%, and the peak threshold ' +
+  '%, and the peak threshold scored ' +
   (100 * demo.metrics.peakBaseline).toFixed(1) +
-  '%. The transformer reads 84 scans with physics-derived features. On 1,000 fresh examples it scored 89.9%, against 91.5% for the threshold.';
+  '%. On 1,000 fresh examples, the transformer scored 89.9% against 91.5% for the threshold.';
+function activateTab(tabId) {
+  const btn = $(tabId);
+  if (!btn) return;
+  const bar = btn.closest('[data-tab-group]');
+  if (!bar) return;
+  bar.querySelectorAll('[role="tab"]').forEach((tab) => {
+    const on = tab === btn;
+    tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    tab.setAttribute('tabindex', on ? '0' : '-1');
+    const panel = $(tab.getAttribute('aria-controls'));
+    if (panel) panel.hidden = !on;
+  });
+  if (tabId === 'tab-tool-viewer') {
+    draw();
+  } else if (tabId === 'tab-tool-planner') {
+    if (typeof window.showPlan === 'function') window.showPlan();
+  } else if (tabId === 'tab-tool-catalogue') {
+    populate();
+  }
+}
+document.querySelectorAll('[data-tab-group]').forEach((bar) => {
+  bar.addEventListener('click', (event) => {
+    const tab = event.target.closest && event.target.closest('[role="tab"]');
+    if (!tab || !bar.contains(tab)) return;
+    activateTab(tab.id);
+  });
+  bar.addEventListener('keydown', (event) => {
+    const tabs = Array.from(bar.querySelectorAll('[role="tab"]'));
+    const cur = tabs.indexOf(document.activeElement);
+    if (cur < 0) return;
+    let next = cur;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (cur + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
+      next = (cur - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    activateTab(tabs[next].id);
+    tabs[next].focus();
+  });
+});
 function populate() {
   const query = $('query').value.toLowerCase().trim();
   const rows = catalogue.filter(
@@ -353,30 +392,34 @@ function populate() {
     catalogue.length +
     ' sources, ' +
     catalogue.filter((r) => !r.summary).length +
-    ' local fits. Other paths use published coefficients.';
-  $('results').replaceChildren();
+    ' with local fits. Other paths use published coefficients.';
+  $('catalogueRows').replaceChildren();
   for (const r of rows) {
-    const tr = $('results').insertRow(),
+    const tr = $('catalogueRows').insertRow(),
       btn = document.createElement('button');
+    btn.type = 'button';
     btn.textContent = r.name || r.id;
     btn.onclick = () => {
+      activateTab('tab-tool-viewer');
       choose(r);
-      $('library').close();
     };
-    tr.insertCell().append(btn);
+    const nameCell = document.createElement('th');
+    nameCell.scope = 'row';
+    nameCell.append(btn);
+    tr.append(nameCell);
     for (const value of [
-      r.summary ? '—' : r.period.toFixed(1),
-      r.published?.toFixed(1) ?? '—',
-      r.summary ? '—' : r.held,
-    ])
-      tr.insertCell().textContent = value;
+      r.summary ? '\u2013' : r.period.toFixed(1),
+      r.published?.toFixed(1) ?? '\u2013',
+      r.summary ? '\u2013' : r.held,
+    ]) {
+      const td = tr.insertCell();
+      td.className = 'num';
+      td.textContent = value;
+    }
   }
 }
 $('query').oninput = $('filter').onchange = populate;
-$('browse').onclick = () => {
-  populate();
-  $('library').showModal();
-};
+populate();
 function resimulate(hidden = false) {
   blind = hidden === true;
   $('outcome').textContent = '';
