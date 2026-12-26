@@ -167,7 +167,8 @@ test('browser vm classifySequence matches PyTorch on real synthetic systems', ()
   // Demo cases appear first, in experiment.py order; they equal the stored
   // checkpoint demo scores and the four published browser demo scores.
   for (let i = 0; i < demoScores.length; i++) {
-    assert.ok(Math.abs(cases[i].expected - demoScores[i]) < 1e-9);
+    // The saved scores are float32 results from another CPU, so allow rounding differences.
+    assert.ok(Math.abs(cases[i].expected - demoScores[i]) < 1e-5);
   }
   assert.ok(
     worst < 1e-6,
