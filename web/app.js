@@ -216,8 +216,8 @@ function update() {
     ? 'Projected motion from periastron'
     : 'Along-scan motion (mas)';
   document.querySelector('.plot span').innerHTML = s.summary
-    ? 'East &nbsp; <b>North</b>'
-    : '● Measured &nbsp; <b>○ Model</b>';
+    ? '<i class="swatch swatch--binary" aria-hidden="true"></i>East <i class="swatch swatch--planet" aria-hidden="true"></i>North'
+    : '<i class="swatch swatch--binary" aria-hidden="true"></i>Measured <i class="swatch swatch--ring-planet" aria-hidden="true"></i>Model';
   $('score').textContent = s.period.toFixed(1) + ' d';
   const stats = [['Scans fitted', s.scans.length - n + ' / ' + s.scans.length]];
   if (alternative)

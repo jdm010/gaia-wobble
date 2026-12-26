@@ -423,7 +423,7 @@ input[type='checkbox'] {
   font-size: 13.5px;
   color: var(--ink-2);
   font-weight: 500;
-  list-style-position: outside;
+  list-style-position: inside;
 }
 .disclosure summary:hover {
   color: var(--ink);
@@ -1388,4 +1388,9 @@ input[type='checkbox'] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+#mimicView .table-scroll,
+#transferView .table-scroll {
+  margin-top: 12px;
 }

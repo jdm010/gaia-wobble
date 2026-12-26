@@ -1424,7 +1424,7 @@
           '<span class="muted">AUC 0.5 = guessing, 1.0 = perfect.</span>' +
           '</p>' +
           '<p class="caption" id="fusionPrecision"></p>' +
-          '<p class="caption">Velocity raises detection because it constrains the orbit. The blended mean velocity follows the photocentre, so it matches for both systems. Only line width separates them. On all four measurements with similar false-alarm rates, the transformer finds 1,379 planets, a small neural network (MLP) finds 1,344 and logistic regression finds 1,256.</p>' +
+          '<p class="caption">The mean velocity of the blended light follows the photocentre, so it is the same for both systems. Only line width separates them. With all four measurements and similar false-alarm rates, the transformer finds 1,379 planets, a small neural network (MLP) finds 1,344 and logistic regression finds 1,256.</p>' +
           '</div>'
         );
       }
