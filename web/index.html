@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Gaia Wobble: planets and binaries in Gaia DR4 astrometry</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="transfer.css" />
+    <link rel="stylesheet" href="mimic.css" />
+    <link rel="stylesheet" href="fusion.css" />
+  </head>
+  <body>
+    <header>
+      <strong>Gaia Wobble</strong>
+      <nav>
+        <button id="observe">Orbit viewer</button><button id="fusionButton">Sensors</button
+        ><button id="schedule">Planner</button><button id="mimicButton">False alarms</button
+        ><button id="transferButton">Noise tests</button
+        ><button id="auditButton">Prediction test</button><button id="browse">Catalogue</button
+        ><button id="create">Sandbox</button>
+      </nav>
+      <button id="about">Method</button>
+    </header>
+    <main>
+      <section class="display">
+        <canvas id="sky" aria-label="Interactive projected stellar motion"></canvas>
+        <div class="caption">
+          <small class="badge"></small>
+          <h1></h1>
+        </div>
+        <div class="tools">
+          <button id="cloud">Orbit cloud</button><button id="reset" hidden>Reset view</button>
+        </div>
+        <div class="transport">
+          <button id="play" aria-label="Pause orbit">Ⅱ</button
+          ><input type="range" id="time" min="0" max="2009" value="823" aria-label="Day" /><output
+            id="day"
+          ></output
+          ><button id="speed">1×</button>
+        </div>
+      </section>
+      <aside>
+        <div id="preset">
+          <small>Star</small>
+          <select id="target" aria-label="Select experiment">
+            <option>HD 81040 (Gaia DR4)</option>
+            <option>Simulated: clear signal</option>
+            <option>Simulated: period near one year</option>
+            <option>Simulated: faint companion</option>
+            <option>Simulated: single star</option>
+            <option>Simulated: eccentric orbit</option>
+          </select>
+        </div>
+        <div id="lab" hidden>
+          <small>Solar-mass host at 20 pc</small>
+          <div id="mystery" hidden>
+            <h2>Is there a companion?</h2>
+            <p>Use the fit and residuals to decide. Noise alone also gives a best-fit ellipse.</p>
+            <button id="yes">Companion</button> <button id="no">Single star</button>
+          </div>
+          <div id="sliders"></div>
+          <button id="noiseSeed">Resample</button> <button id="challenge">Blind test</button>
+          <p id="outcome" aria-live="polite"></p>
+        </div>
+        <div id="modelSwitch" role="group" aria-label="Orbit fit">
+          <button id="circular">Circular</button><button id="elliptical">Eccentric</button>
+        </div>
+        <div id="verdict"></div>
+        <small id="scoreLabel">Best circular period</small>
+        <div id="score"></div>
+        <dl id="stats"></dl>
+        <button class="primary" id="reveal"></button>
+        <div id="assessment" aria-live="polite"></div>
+      </aside>
+      <section class="plot">
+        <div class="row">
+          <small>Along-scan motion (mas)</small
+          ><span>● &nbsp;Measured &nbsp; <b>○ &nbsp;Model</b></span>
+        </div>
+        <canvas
+          id="chart"
+          aria-label="Measured versus predicted orbital displacement by observation day"
+        ></canvas>
+        <small id="inspect"></small>
+      </section>
+    </main>
+    <dialog id="fusionView"></dialog>
+    <dialog id="mimicView"></dialog>
+    <dialog id="transferView"></dialog>
+    <dialog id="auditView">
+      <button class="close">Close ×</button>
+      <h2>Predicting withheld Gaia visits</h2>
+      <p id="auditSummary"></p>
+      <div class="settings">
+        <label
+          >Test window<select id="windowMode">
+            <option value="final">Final year</option>
+            <option value="early">Early visits</option>
+          </select></label
+        >
+        <label
+          >CCD filter<select id="recipe">
+            <option value="4">Gate 4 (supplementary)</option>
+            <option value="0">Gate 0 (original)</option>
+          </select></label
+        >
+        <label
+          >Measure<select id="criterion">
+            <option value="nll">Log loss</option>
+            <option value="rmse">RMSE</option>
+          </select></label
+        >
+        <label
+          >Test visits<select id="minimum">
+            <option value="0">All</option>
+            <option value="1">1+</option>
+            <option value="5">5+</option>
+          </select></label
+        >
+      </div>
+      <p id="criterionHelp"></p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Source</th>
+              <th>Test / train</th>
+              <th>Test span (d)</th>
+              <th>Single</th>
+              <th>Accel.</th>
+              <th>Circular</th>
+              <th>Train P (d)</th>
+              <th>All P (d)</th>
+            </tr>
+          </thead>
+          <tbody id="auditBody"></tbody>
+        </table>
+      </div>
+      <p>
+        Shading marks the lowest loss per star. Span covers tested visits. The final-year test
+        excludes commissioning data from training and leaves a three-day gap. The early test fits
+        later data only. Both compare the training period with a separate all-visit refit. No period
+        from the full fit enters the score.
+      </p>
+      <details>
+        <summary>False alarms on simulated single stars</summary>
+        <p>
+          With 1,400 noise-only trials per condition, the frozen classifier flagged 16 on random
+          schedules, 58 on seven legacy Gaia schedules and 621 on those schedules with extra noise
+          equal to the quoted uncertainty. These simulations use fresh measurements. The table above
+          uses orbit fits only.
+        </p>
+      </details>
+      <details>
+        <summary>Limits of this pilot</summary>
+        <p>
+          These candidate stars were already selected using Gaia data. The audit refits three models
+          locally. It does not verify published orbits or confirm companions. Earlier measurements
+          may have contributed to Gaia’s underlying calibration. Closely spaced visits may be
+          correlated. Filter variants approximate the published processing with a 100-minute
+          exclusion for close pairs. Some flags are unavailable. The orbit viewer uses the
+          simplified reduction.
+        </p>
+      </details>
+    </dialog>
+    <dialog id="library">
+      <button class="close">Close ×</button>
+      <h2>Candidate catalogue</h2>
+      <p id="summary"></p>
+      <div class="filters">
+        <input
+          id="query"
+          placeholder="Search name or source ID"
+          aria-label="Search catalogue"
+        /><select id="filter" aria-label="Filter by early scans">
+          <option>All sources</option>
+          <option>With early visits</option>
+          <option>At least 5 early visits</option>
+          <option>Local fits</option>
+          <option>Published only</option>
+        </select>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Source</th>
+              <th>Fit (d)</th>
+              <th>Published (d)</th>
+              <th>Early</th>
+            </tr>
+          </thead>
+          <tbody id="results"></tbody>
+        </table>
+      </div>
+    </dialog>
+    <dialog id="plan">
+      <button class="close">Close ×</button>
+      <h2>Follow-up planner</h2>
+      <p>
+        Hypothetical two-axis follow-up, separate from Gaia operations. Find the visits that best
+        distinguish 80 possible stellar paths. Offsets start at day 2,009. This forecast assumes a
+        circular orbit even for the single-star control.
+      </p>
+      <div class="settings">
+        <label>Orbit cloud<select id="planTarget"></select></label>
+        <label
+          >Visits<select id="budget">
+            <option>1</option>
+            <option>2</option>
+            <option selected>3</option>
+            <option>4</option>
+            <option>5</option>
+          </select></label
+        >
+        <label
+          >Noise per axis<select id="precision">
+            <option value=".05">0.05 mas</option>
+            <option selected value=".15">0.15 mas</option>
+            <option value=".3">0.30 mas</option>
+            <option value=".6">0.60 mas</option>
+          </select></label
+        >
+      </div>
+      <div id="totals" aria-live="polite"></div>
+      <small>Information from one visit (bits)</small>
+      <svg
+        id="gain"
+        viewBox="0 0 660 155"
+        role="img"
+        aria-label="Expected information by future observation day"
+      ></svg>
+      <div id="picks"></div>
+      <div id="spread">
+        <canvas id="forecast" aria-label="Possible positions at the selected visit"></canvas>
+        <div>
+          <h3 id="visitTitle"></h3>
+          <p id="visitDetail"></p>
+        </div>
+      </div>
+      <details>
+        <summary>How this forecast works</summary>
+        <p>
+          Each visit measures east and north displacement with independent Gaussian noise. We use
+          the scatter of circular orbit samples to estimate information gain and update the
+          covariance after each pick. The planner tests weekly slots at least 28 days apart. It
+          assumes known parallax and drift, ignores visibility and uses an idealised telescope.
+          These are expected gains under a Gaussian approximation, not telescope bookings or
+          guaranteed discoveries.
+        </p>
+      </details>
+    </dialog>
+    <dialog id="notes">
+      <button class="close">Close ×</button>
+      <h2>Method</h2>
+      <section id="twinsDemo">
+        <h3>A planet and a binary with the same orbit</h3>
+        <p>
+          Compare a dark 3.14 Jupiter-mass planet with two half-solar-mass stars. Both systems have
+          a 900-day period at 20 parsecs. Drag the slider to change the share of light from the
+          second star. At 49.7%, the two centres of light trace the same path.
+        </p>
+        <label
+          >Secondary light <output id="share"></output
+          ><input type="range" id="flux" min="49" max="50.2" step=".01" value="49.7"
+        /></label>
+        <svg
+          viewBox="0 0 420 150"
+          role="img"
+          aria-label="Along-scan motion in milliarcseconds by mission day"
+          id="twinPlot"
+          style="width: 100%; background: #f5f5f2"
+        ></svg>
+        <p>
+          <span style="color: #1f5f99">● Planet</span>
+          <span style="color: #b5480f">○ Binary</span> <span id="gap"></span>
+        </p>
+        <button id="matchFlux">Match both paths</button>
+        <p>
+          Each point represents a simulated scan on a real schedule. The matched light fraction is
+          tuned by hand. Astrometry alone cannot separate these two examples. The Sensors page shows
+          which spectral measurement can.
+        </p>
+      </section>
+      <p>
+        The orbit viewer uses a simplified reduction that can include flagged CCDs and applies a
+        fixed noise floor. The prediction test uses the stricter one. The yellow disc follows the
+        projected fit. The cross marks the focus. The eccentric model adds orbital shape and phase.
+        Positive ΔBIC favours the eccentric fit after penalising the two extra parameters. The scale
+        adjusts for each star. Even noise produces a best fit.
+      </p>
+      <p>
+        Turn on the cloud to see 80 possible stellar paths for the five featured cases. The central
+        90% period interval assumes a circular orbit exists. It cannot establish whether a companion
+        is real.
+      </p>
+      <p>
+        Each point represents one scan direction after removing fitted position, motion and
+        parallax. Reveal early scans to compare prediction errors in milliarcseconds. Lower is
+        better. Playback moves through a fixed fit.
+      </p>
+      <h3>Circular and eccentric fits</h3>
+      <p>
+        On 400 simulated scan sets built from published Gaia shapes, the circular fit recovered 234
+        periods to within 5%, the eccentric fit recovered 229, and selecting by BIC recovered 240.
+        The BIC calculation profiles a common noise scale and uses later observations only. The
+        circular comparator is refined separately, so its period can differ slightly from the
+        original grid fit.
+      </p>
+      <h3>Gaia DR4</h3>
+      <p>
+        ESA / Gaia / DPAC observations use approximate filtering and a 0.10 mas error floor. The
+        timeline starts on 25 July 2014. Scans before 29 November are withheld from the fits. HD
+        81040 has just two such visits 1.8 hours apart. Published periods may use different models.
+        These exploratory comparisons cannot confirm planets.
+      </p>
+      <h3>Reliability check</h3>
+      <p id="reliability"></p>
+      <h3>Simulation benchmark</h3>
+      <p id="bench"></p>
+      <p>
+        The sandbox runs the first transformer. Its score is adjusted using separate balanced
+        simulations. The blind test uses a stricter decision threshold to reduce false alarms. The
+        adjusted score always uses the circular search features, independently of the displayed fit.
+        The MLP score is raw. Neither gives the probability that a real star has a planet. Neural
+        scores are limited to simulations. The sandbox recomputes the physics fit and transformer
+        score locally. The blind test hides both the simulated companion and model score until you
+        make a call. Parameters outside the training range can give misleading scores. Its camera
+        rotates the illustration independently of the telescope. Stellar and planetary sizes are
+        enlarged.
+      </p>
+    </dialog>
+    <script src="data.js"></script>
+    <script src="real.js"></script>
+    <script src="catalogue.js"></script>
+    <script src="clouds.js"></script>
+    <script src="transformer.js"></script>
+    <script src="weights.js"></script>
+    <script src="infer.js"></script>
+    <script src="sandbox.js"></script>
+    <script src="scene.js"></script>
+    <script src="fits.js"></script>
+    <script src="calibration.js"></script>
+    <script src="planner.js"></script>
+    <script src="app.js"></script>
+    <script src="schedule.js"></script>
+    <script src="audit.js"></script>
+    <script src="report.js"></script>
+    <script src="transfer_data.js"></script>
+    <script src="transfer.js"></script>
+    <script src="mimic_data.js"></script>
+    <script src="mimic.js"></script>
+    <script src="twins.js"></script>
+    <script src="fusion_data.js"></script>
+    <script src="joint_data.js"></script>
+    <script src="fusion.js"></script>
+  </body>
+</html>
