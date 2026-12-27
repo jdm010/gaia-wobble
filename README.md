@@ -8,7 +8,7 @@ A star with a companion moves in a small orbit, and the Gaia space telescope can
 
 ## Results
 
-The test set has 1,536 planets, 1,536 binaries and 1,536 single stars, simulated on eight Gaia schedules that were not used for training. An AUC of 0.5 means the classifier is guessing.
+The test set has 1,536 planets, 1,536 binaries and 1,536 single stars, simulated on eight Gaia schedules that were not used for training. "Planets found" counts planets whose companion was detected, whether or not the model called it a planet. "False alarms" counts single stars reported to have a companion. An AUC of 0.5 means the classifier is guessing.
 
 | Measurements | Planets found | False alarms | Planet vs binary AUC |
 |---|---:|---:|---:|
@@ -18,6 +18,8 @@ The test set has 1,536 planets, 1,536 binaries and 1,536 single stars, simulated
 | Position, brightness, velocity | 89.4% | 1.5% | 0.500 |
 | Position, velocity, line width | 88.2% | 1.3% | 0.985 |
 | All four | 89.8% | 1.6% | 0.984 |
+
+With all four measurements, the transformer detects the companion and calls it a planet for 87.0% of planets, 4.2% of binaries and 1.2% of single stars.
 
 Velocity data makes orbits much easier to detect but does not help to classify them. The mean velocity of the blended light is the time derivative of the photocentre, so two systems with the same photocentre orbit have the same mean velocity. The stars in a binary move in opposite directions, which broadens their blended spectral lines. Line width is the only simulated measurement that differs.
 
