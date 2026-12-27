@@ -1,0 +1,68 @@
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import numpy as np
+
+from gaia_wobble import rvs_feasibility as rf
+from gaia_wobble import rvs_search as rs
+
+
+class RvsSearch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.spec = rf.Spectra()
+        cls.bank = rs.build_bank(cls.spec)
+        cls.star = json.loads(rf.TARGETS.read_text())[1]
+
+    def spectra(self, velocity, n=30, snr=20, seed=0):
+        rng = np.random.default_rng(seed)
+        profile = self.spec.profile("T03500_p00", rf.SIGMA_LSF)
+        flux = 1 + self.spec.sample(profile, np.full(n, velocity))
+        return flux + rng.normal(size=flux.shape) / snr, np.full(flux.shape, 1 / snr)
+
+    def test_systemic_velocity_covers_fast_stars(self):
+        for v in (-280, -40, 0, 158, 300):
+            _, data, w = rs.reduce(*self.spectra(v))
+            self.assertAlmostEqual(rs.systemic(data, w, self.bank), v, delta=2)
+
+    def test_reduce_drops_empty_transits_and_masks_spikes(self):
+        flux, error = self.spectra(0)
+        flux[3] = np.nan
+        flux[5, 100] = 50
+        usable, data, w = rs.reduce(flux, error)
+        self.assertEqual((usable.sum(), len(data), len(w)), (29, 29, 29))
+        self.assertFalse(usable[3])
+        self.assertLess(np.abs(data).max(), 1)
+
+    def test_injected_binary_scores_above_its_control(self):
+        rng = np.random.default_rng(4)
+        _, data, w = rs.reduce(*self.spectra(0))
+        t, data, w = rs.pair(rs.target_times(self.star), data, w, rng)
+        seps = rf.separation(t, rf.nominal(self.star["orbit"]), 2 * self.star["m1"])
+        mixed = rs.inject(data, w, seps, 0.9, self.spec, rng)
+        null = rs.score(self.star, t, data, w, self.bank, rng)
+        self.assertGreater(rs.score(self.star, t, mixed, w, self.bank, rng), null + 25)
+
+    def test_read_zip_uses_the_released_layout(self):
+        text = io.StringIO()
+        text.write("source_id,transit_id,wavelength,flux,flux_error\n")
+        for k in range(961):
+            value = "" if k < 60 else "1.0"
+            text.write(f"1,77,{846 + k * 0.025:.3f},{value},{value and '0.1'}\n")
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "1.zip"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("a.csv", text.getvalue())
+            ids, flux, _ = rs.read_zip(path)
+        self.assertEqual(ids, ["77"])
+        self.assertEqual(flux.shape, (1, len(rs.WAVE)))
+        self.assertTrue(np.isnan(flux[0, 0]))
+        self.assertEqual(flux[0, -1], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,91 @@
+# Test protocol: recovering the GEODES binaries from Gaia spectra
+
+Written on 27 December 2026, before any RVS spectrum of a target star was downloaded.
+
+**Question.** Can public Gaia RVS epoch spectra identify the binaries that Keck found among 24 cool planet-candidate hosts ([GEODES III](https://arxiv.org/abs/2612.37897), stars C1 to C24)?
+
+**This is not a blind test.** The Keck labels are published and were known when this was written. They were also used to choose light ratios in the simulation. The rules below limit later tuning.
+
+## Rules
+
+1. Choose control stars from Gaia: red dwarfs with similar colour and brightness, RUWE below 1.2 and no non-single-star solution. Do not inspect their line widths.
+2. Develop the reduction and the statistic on control stars only. The statistic is the chi-squared gained by a second star that follows the separation predicted by the Gaia orbit.
+3. For each target, set the threshold from control stars analysed with that target's orbit and randomly shifted orbital phase. The false-alarm target is 2% per star.
+4. Freeze the code and record its checksum below. Then download the targets and score them once.
+5. A target with fewer than eight usable transits counts as not found.
+
+## Pass criteria
+
+- At least 18 of 24 targets have eight or more usable transits.
+- At least 10 of the 16 Keck binaries are flagged.
+- At most 1 of the 8 Keck non-detections is flagged.
+
+Keck non-detections are imperfect negatives, because one observation can miss a binary near zero separation. A flagged non-detection is still counted as a failure here.
+
+If a criterion fails, the result is reported as a failure. Any later change to the method is labelled as made after the test.
+
+## Simulated expectation
+
+`python -m gaia_wobble.rvs_feasibility` uses the real transit times, noise and orbits of the 24 stars. The number of the 16 binaries found is:
+
+| Assumptions | Expected | 90% range | Chance of 10 or more |
+|---|---:|---:|---:|
+| Clean | 14.2 | 12 to 16 | 100% |
+| Realistic | 13.2 | 11 to 15 | 99.8% |
+| Harsh | 11.3 | 9 to 13 | 92% |
+
+The simulation assumes that every binary matches its catalogue orbit within the errors and that instrument errors are independent between transits.
+
+## Frozen code
+
+Frozen at 2026-12-27 21:31 UTC, before the target spectra were downloaded. SHA-256:
+
+- `gaia_wobble/rvs_search.py`: `b5ce3fff2cfdb88a9c4a5d37be305ee7e1bfcf0dbde80f1df100b475d283d394`
+- `gaia_wobble/rvs_feasibility.py`: `35eca4adbdbcf47900d2515fcc6095012b253e059e816dac58a82d303629fc01`
+- `survey/rvs_controls.csv`: `b39f0c7b2649910a9422c941ca8a3dd621a74d05ac4495b25ed900e6f0d7b8a0`
+- `survey/geodes_cool.json`: `f462318f22a57af24f4a81a3e59e227fcb132b5d1484fd5137fb510bbd1022ea`
+- `survey/rvs_templates.npz`: `3839dcc0a7770091721bac936a4100a61b8aa4658010a4276e0a5e93cc270594`
+
+## Changes made on control stars before freezing
+
+- Controls with a Gaia velocity-constancy p-value below 0.001 were removed. This left 88 of 96. Two of the removed stars had very high scores, which prompted the rule.
+- The search range for the star's own velocity was widened from 150 to 350 km/s after one control at 158 km/s was fitted wrongly.
+- Each star's score is now reduced by its median score after shuffling the transits. One bright control has a spectrum that no template fits, and it scored highly in any order.
+
+With the frozen code, binaries injected into the control spectra give an expected 11.8 of 16 found.
+
+## Result
+
+Scored once on 27 December 2026 with the frozen code. **The test failed.**
+
+| Criterion | Required | Result | |
+|---|---:|---:|---|
+| Targets with eight or more usable transits | 18 of 24 | 24 of 24 | Pass |
+| Keck binaries flagged | 10 of 16 | 8 of 16 | Fail |
+| Keck non-detections flagged | at most 1 of 8 | 1 of 8 (C20) | Pass |
+
+## Corrected analysis, made after the test
+
+The frozen code contained a clock error. Gaia's transit times count from late 2013 on the on-board clock, and the code treated them as counting from 2010. Every predicted orbit was therefore evaluated 1,396.84 days too early. The error was found because several missed binaries scored highly when their orbits were shifted in time. It was then confirmed without using the scores: the wrong clock puts the first transit in 2010, before launch, and the times in Gaia's epoch velocity table differ from the ones used by exactly this amount.
+
+Only the clock constant was changed. The target results had already been seen, so this is not a second independent test.
+
+| | Required | First run | Corrected clock |
+|---|---:|---:|---:|
+| Keck binaries flagged | 10 of 16 | 8 | 9 |
+| Keck non-detections flagged | at most 1 of 8 | 1 | 1 |
+
+The corrected analysis still misses the pass mark. The nine binaries found are C1, C2, C10, C13, C16, C17, C18, C19 and C21. Binaries injected into control spectra with the corrected clock predict 11.9 of 16. `survey/rvs_targets.csv` and `survey/rvs_calibration.csv` hold the corrected values.
+
+The corrected simulation gives:
+
+| Assumptions | Expected | 90% range | Chance of 10 or more |
+|---|---:|---:|---:|
+| Clean | 13.6 | 12 to 15 | 100.0% |
+| Realistic | 12.6 | 11 to 14 | 99.7% |
+| Harsh | 10.9 | 9 to 13 | 88.9% |
+
+### Open questions
+
+- **C24** has the best spectra of the sample and a Keck separation of 13 km/s, but it scores zero. The reason is not known.
+- **C20** is flagged, but Keck saw one star. Its best match is about a third of an orbit from the catalogue phase, and shuffled transits score nearly as high (31.6 against 34.1). This is not good evidence for a second star.
