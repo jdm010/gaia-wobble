@@ -113,3 +113,26 @@ The published outcomes were known when this was written. The project has used HD
 
 - At least 9 of the 15 binaries are flagged. Injected binaries predict 11.1, with a standard deviation of 1.3.
 - At most 1 of the 13 planet and brown dwarf hosts is flagged.
+
+## Result
+
+Scored once on 27 December 2026 with the code in commit `410e172`. **The test failed on false alarms.**
+
+| Criterion | Required | Result | |
+|---|---:|---:|---|
+| Binaries flagged | at least 9 of 15 | 10 of 15 | Pass |
+| Planet and brown dwarf hosts flagged | at most 1 of 13 | 2 of 13 | Fail |
+
+The flagged hosts are HD 5433 and HD 132406. The missed binaries are TYC 4730-512-1, 2M1820+68, HD 68638, HD 3221 and BD+35 5080. Scores are in `survey/rvs_known_outcomes_targets.csv`. Binaries are flagged more often than the other stars (one-sided Fisher exact test, p = 0.008), so the scores carry information, but the false-alarm rate is higher than the 2% set on control stars.
+
+## Checks made after the test
+
+These checks used the results above. They are not part of the test.
+
+- **HD 5433** falls from 29 to 0 when one transit is removed. Its velocities also follow the orbit (correlation 0.91), as expected for its brown dwarf.
+- **HD 132406** falls from 127 to 82 without its most important transit and to 46 without two. A twin binary would be expected to score about 1,260. The cause of the signal is not known.
+- **HD 68638 and HD 3221** score zero, although injected binaries predict high scores for both. The cause is not known.
+- **C11** falls from 4 to 1 without one transit, so its flag is not reliable.
+- **C20** (Gaia DR4 4856589593427491328) falls from 51 to 40 without one transit and to 30 without two. Its threshold is 4.4. The signal peaks at the catalogue phase and none of 200 random transit orders scored above 24. GEODES III gives a completeness of 0.63 for its single Keck spectrum. C20 is a candidate twin binary. It is not confirmed, because this method also flagged two real companion hosts.
+
+A rule that rejects signals carried by one transit would remove HD 5433 and C11. It has not been tested on new stars.
