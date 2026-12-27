@@ -75,7 +75,7 @@ Only the clock constant was changed. The target results had already been seen, s
 | Keck binaries flagged | 10 of 16 | 8 | 9 |
 | Keck non-detections flagged | at most 1 of 8 | 1 | 1 |
 
-The corrected analysis still misses the pass mark. The nine binaries found are C1, C2, C10, C13, C16, C17, C18, C19 and C21. Binaries injected into control spectra with the corrected clock predict 11.9 of 16. `survey/rvs_targets.csv` and `survey/rvs_calibration.csv` hold the corrected values.
+The corrected analysis still misses the pass mark. The nine binaries found are C1, C2, C10, C13, C16, C17, C18, C19 and C21. Binaries injected into control spectra with the corrected clock predict 11.9 of 16. `survey/first_test/` holds the corrected values.
 
 The corrected simulation gives:
 
@@ -89,3 +89,27 @@ The corrected simulation gives:
 
 - **C24** has the best spectra of the sample and a Keck separation of 13 km/s, but it scores zero. The reason is not known.
 - **C20** is flagged, but Keck saw one star. Its best match is about a third of an orbit from the catalogue phase, and shuffled transits score nearly as high (31.6 against 34.1). This is not good evidence for a second star.
+
+# Second test: stars with outcomes from other studies
+
+Written on 27 December 2026, before any RVS spectrum of these stars was downloaded.
+
+## Why the method changed
+
+C24 scored zero because the model spectra do not match real stars exactly. On a bright star, that fixed mismatch is much larger than the small changes a second star causes. The search now removes each star's mean spectrum and uses only the changes that follow the orbit. It also compares the twin model with a single star that moves slightly, as a planet host does. The 24 GEODES stars are now development data. They cannot test the new method. On them it flags 10 of 16 Keck binaries and 2 of 8 non-detections (C11 and C20).
+
+## Sample
+
+`survey/known_outcomes.json` lists 28 stars with published spectroscopic outcomes: 15 binaries and 13 hosts of confirmed planets or brown dwarfs, from [Marcussen et al. 2026](https://arxiv.org/abs/2609.08590) and [Marcussen & Albrecht 2023](https://arxiv.org/abs/2305.08623). Every star in the two papers with a firm outcome was considered. Five were excluded because DR4 has no matching source, no RVS source entry or no well-constrained two-body astrometric orbit: BD+35 228, Ross 778, HD 12357, HD 164604 and HD 142.
+
+The published outcomes were known when this was written. The project has used HD 81040 before, but not its RVS spectra.
+
+## Rules
+
+- Controls are quiet stars of similar colour and signal-to-noise, screened as in the first test. The threshold is the 98th percentile of 240 control scores per target.
+- The code is frozen by the commit that adds this section. The targets are scored once.
+
+## Pass criteria
+
+- At least 9 of the 15 binaries are flagged. Injected binaries predict 11.1, with a standard deviation of 1.3.
+- At most 1 of the 13 planet and brown dwarf hosts is flagged.

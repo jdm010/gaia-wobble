@@ -1,7 +1,9 @@
 """Search real Gaia RVS epoch spectra for a second star on the astrometric orbit.
 
-    python -m gaia_wobble.rvs_search controls SPECTRA_DIR   # develop and calibrate
-    python -m gaia_wobble.rvs_search targets SPECTRA_DIR CONTROL_DIR
+    python -m gaia_wobble.rvs_search controls SAMPLE CONTROL_DIR   # develop and calibrate
+    python -m gaia_wobble.rvs_search targets SAMPLE CONTROL_DIR TARGET_DIR
+
+SAMPLE is ``geodes_cool`` or ``known_outcomes``.
 
 Each directory holds one DataLink zip of EPOCH_SPECTRUM_RVS files per source.
 docs/rvs_protocol.md gives the rules for using the two commands.
@@ -21,10 +23,12 @@ from gaia_wobble import rvs_feasibility as rf
 ROOT = rf.ROOT
 CONTROLS = ROOT / "survey/rvs_controls.csv"
 WAVE = np.arange(8465, 8695, rf.PIXEL)
-N_CONTROLS = 40  # controls per target, nearest in signal-to-noise
-N_PHASES = 3
+N_CONTROLS = 20  # controls per target, nearest in signal-to-noise and colour
+N_PHASES = 12
+N_INJECT = 3
 ALPHA = 0.02
-N_SHUFFLES = 9
+WOBBLE = (0.01, 0.02, 0.04, 0.06)  # velocity of a single star as a fraction of the separation
+LIGHT = (0.25, 0.375, 0.5, 0.625, 0.75)
 MIN_TRANSITS = 8
 
 
@@ -76,9 +80,23 @@ def reduce(flux, error):
     return usable, flatten(np.where(bad, typical, flux)), sigma**-2
 
 
-def build_bank(spec):
+COOL = ("T03300_p00", "T03500_p00", "T03700_p00", "T03500_m05")
+WARM = {t: f"T0{t}_p00" for t in (3700, 4000, 4500, 5000, 5500, 6000)}
+
+
+def template_names(bp_rp):
+    """Templates to try for a star of this colour."""
+    if bp_rp > 1.9:
+        return COOL
+    teff = np.interp(
+        bp_rp, (0.65, 0.82, 0.98, 1.25, 1.5, 1.8), (6200, 5770, 5300, 4750, 4300, 3900)
+    )
+    return tuple(WARM[t] for t in sorted(WARM, key=lambda t: abs(t - teff))[:3])
+
+
+def build_bank(spec, names=COOL):
     bank = []
-    for name in ("T03300_p00", "T03500_p00", "T03700_p00", "T03500_m05"):
+    for name in names:
         for extra in rf.BROADENING:
             m = flatten(spec.sample(spec.profile(name, np.hypot(rf.SIGMA_LSF, extra)), rf.VGRID))
             auto = np.array([m[150 - v // 2] @ m[150 - v // 2 + v] for v in range(151)])
@@ -147,21 +165,64 @@ def inject(data, weights, seps, flux_ratio, spec, rng):
     return data + depth * ((1 - light) * one + light * two - p)
 
 
-def score(star, t, data, weights, bank, rng):
-    """Statistic minus its median after shuffling the transits.
+def spread(v):
+    """Linear-interpolation indices and weights for velocities on ``rf.VGRID``."""
+    x = np.clip(v - rf.VGRID[0], 0, len(rf.VGRID) - 1.001)
+    k = x.astype(int)
+    return k, x - k
 
-    A spectrum that no template fits scores highly in any order. The shuffles
-    remove that part and leave only the signal that follows the orbit.
+
+def changes(data, weights, seps, bank, lights=LIGHT):
+    """Chi-squared gained by line-profile changes that follow a predicted separation.
+
+    The star's own mean spectrum is removed from the data and from the model, so a
+    template that fits the average spectrum badly cannot create or hide a signal.
+    The secondary must give 25% to 75% of the light, and the line depth must agree
+    with the depth of the mean spectrum.
     """
+    total = weights.sum()
+    mean = weights @ data / total
+    moving = data - mean
+    trials = np.arange(len(seps))[:, None]
+    best = 0.0
+    for m, auto in bank:
+        gram = m @ m.T
+        depth = max(np.max(m[145:156] @ mean) / auto[0], 0.0)
+        cc = (moving @ m.T) * weights[:, None]
+        rows = np.arange(len(data))
+        parts = []
+        for v in (-seps / 2, seps / 2):
+            k, f = spread(v)
+            match = (cc[rows, k] * (1 - f) + cc[rows, k + 1] * f).sum(axis=1)
+            histogram = np.zeros((len(seps), len(rf.VGRID)))
+            np.add.at(histogram, (trials, k), weights * (1 - f))
+            np.add.at(histogram, (trials, k + 1), weights * f)
+            parts.append((match, histogram))
+        (r1, h1), (r2, h2) = parts
+        g1, g2 = h1 @ gram, h2 @ gram
+        m11, m12, m22 = (g1 * h1).sum(1), (g1 * h2).sum(1), (g2 * h2).sum(1)
+        size = np.minimum(np.abs(seps), 149)
+        k = size.astype(int)
+        cross = ((auto[k] * (1 - size + k) + auto[k + 1] * (size - k)) * weights).sum(axis=1)
+        for light in lights:
+            a, b = 1 - light, light
+            match = a * r1 + b * r2
+            power = (a * a + b * b) * auto[0] * total + 2 * a * b * cross
+            power -= (a * a * m11 + 2 * a * b * m12 + b * b * m22) / total
+            power = np.maximum(power, 1e-9)
+            amplitude = np.clip(match / power, 0.7 * depth, 1.4 * depth)
+            best = max(best, float((2 * amplitude * match - amplitude**2 * power).max()))
+    return best
+
+
+def score(star, t, data, weights, bank, rng):
+    """Evidence for a second star over a single star that moves with the orbit."""
     seps = rf.trial_separations(star, t, rng)
-    value = rf.statistic(data, weights, seps, bank)
-    if value == 0:
+    twin = changes(data, weights, seps, bank)
+    if twin == 0:
         return 0.0
-    shuffled = []
-    for _ in range(N_SHUFFLES):
-        k = rng.permutation(len(t))
-        shuffled.append(rf.statistic(data[k], weights[k], seps, bank))
-    return max(value - float(np.median(shuffled)), 0.0)
+    single = max(changes(data, weights, 2 * k * seps, bank, (0.0, 1.0)) for k in WOBBLE)
+    return max(twin - single, 0.0)
 
 
 _CACHE = {}
@@ -170,24 +231,52 @@ _CACHE = {}
 def setup(control_dir):
     if not _CACHE:
         spec = rf.Spectra()
-        bank = build_bank(spec)
-        controls = {}
         with CONTROLS.open() as f:
-            names = [r["source_id"] for r in csv.DictReader(f) if r["used"] == "yes"]
-        for path in (Path(control_dir) / f"{n}.zip" for n in names):
+            used = {
+                r["source_id"]: float(r["bp_rp"]) for r in csv.DictReader(f) if r["used"] == "yes"
+            }
+        controls = {}
+        for name, colour in used.items():
+            path = Path(control_dir) / f"{name}.zip"
             if not path.exists():
                 continue
-            _, data, weights = load_star(path, bank)
+            _, data, weights = load_star(path, bank_for(spec, colour))
             if len(data) >= MIN_TRANSITS:
-                controls[path.stem] = (data, weights)
-        _CACHE.update(spec=spec, bank=bank, controls=controls)
+                controls[name] = (data, weights, colour)
+        _CACHE.update(spec=spec, controls=controls)
     return _CACHE
 
 
+_BANKS = {}
+
+
+def bank_for(spec, colour):
+    names = template_names(colour)
+    if names not in _BANKS:
+        _BANKS[names] = build_bank(spec, names)
+    return _BANKS[names]
+
+
 def nearest_controls(star, controls):
-    want = star["snr_total"]
-    order = sorted(controls, key=lambda c: abs(np.log(controls[c][1].sum() ** 0.5 / want)))
-    return order[:N_CONTROLS]
+    def distance(name):
+        _, weights, colour = controls[name]
+        noise = abs(np.log(weights.sum() ** 0.5 / star["snr_total"]))
+        return noise / 0.5 + abs(colour - star["bp_rp"]) / 0.2
+
+    return sorted(controls, key=distance)[:N_CONTROLS]
+
+
+def wobble(data, seps, rng):
+    """Move a control star as an unseen companion would, by up to 5% of the separation."""
+    size = rng.uniform(0, 0.05)
+    return flatten(
+        np.array(
+            [
+                np.interp(WAVE * (1 + size * v / rf.C), WAVE, row)
+                for v, row in zip(seps, data, strict=True)
+            ]
+        )
+    )
 
 
 def pair(times, data, weights, rng):
@@ -202,24 +291,25 @@ def pair(times, data, weights, rng):
 def calibrate(job):
     star, control_dir, n_inject = job
     c = setup(control_dir)
+    bank = bank_for(c["spec"], star["bp_rp"])
     times = target_times(star)
     null, twin = [], []
     rng = np.random.default_rng([11, int(star["label"][1:])])
     for name in nearest_controls(star, c["controls"]):
         for k in range(N_PHASES):
-            t, data, w = pair(times, *c["controls"][name], rng)
+            t, data, w = pair(times, *c["controls"][name][:2], rng)
             fake = shifted(star, rng)
-            null.append(score(fake, t, data, w, c["bank"], rng))
+            mass = 2 * star["m1"] * (1 + 0.1 * rng.normal())
+            seps = rf.separation(t, rf.draw_orbit(fake["orbit"], rng), mass)
+            null.append(score(fake, t, wobble(data, seps, rng), w, bank, rng))
             if k < n_inject:
-                mass = 2 * star["m1"] * (1 + 0.1 * rng.normal())
-                seps = rf.separation(t, rf.draw_orbit(fake["orbit"], rng), mass)
-                ratio = star["keck_flux_ratio"] or 0.8
+                ratio = star["flux_ratio"] or rng.uniform(0.5, 1.0)
                 mixed = inject(data, w, seps, ratio, c["spec"], rng)
-                twin.append(score(fake, t, mixed, w, c["bank"], rng))
+                twin.append(score(fake, t, mixed, w, bank, rng))
     cut = float(np.quantile(null, 1 - ALPHA, method="higher"))
     return dict(
         label=star["label"],
-        keck_binary=star["keck_sb2"],
+        binary=star["binary"],
         cut=round(cut, 2),
         median_null=round(float(np.median(null)), 2),
         median_twin=round(float(np.median(twin)), 2) if twin else None,
@@ -228,19 +318,17 @@ def calibrate(job):
 
 
 def test_star(job):
-    star, target_dir, control_dir = job
+    star, control_dir, target_dir = job
     c = setup(control_dir)
-    row = calibrate((star, control_dir, 0))
-    ids, data, weights = load_star(Path(target_dir) / f"{star['source_id']}.zip", c["bank"])
+    bank = bank_for(c["spec"], star["bp_rp"])
+    row = calibrate((star, control_dir, N_INJECT))
+    ids, data, weights = load_star(Path(target_dir) / f"{star['source_id']}.zip", bank)
     when = json.loads((Path(target_dir) / "times.json").read_text())
     known = [k for k, i in enumerate(ids) if i in when]
     data, weights = data[known], weights[known]
     t = np.array([when[ids[k]] for k in known]) - rf.EPOCH
     rng = np.random.default_rng([12, int(star["label"][1:])])
-    usable = len(t) >= MIN_TRANSITS
-    value = score(star, t, data, weights, c["bank"], rng) if usable else 0.0
-    for key in ("median_twin", "power"):
-        row.pop(key)
+    value = score(star, t, data, weights, bank, rng) if len(t) >= MIN_TRANSITS else 0.0
     return dict(row, transits=len(t), score=round(value, 2), flagged=bool(value > row["cut"]))
 
 
@@ -252,25 +340,24 @@ def write(path, rows):
 
 
 def main():
-    mode, *dirs = sys.argv[1:]
-    stars = json.loads(rf.TARGETS.read_text())
+    if len(sys.argv) not in (4, 5) or sys.argv[1] not in ("controls", "targets"):
+        raise SystemExit(__doc__)
+    mode, sample, *dirs = sys.argv[1:]
+    stars = json.loads((ROOT / f"survey/{sample}.json").read_text())
     with ProcessPoolExecutor(6) as pool:
         if mode == "controls":
-            rows = list(pool.map(calibrate, [(s, dirs[0], 1) for s in stars]))
-            write(ROOT / "survey/rvs_calibration.csv", rows)
-            power = [r["power"] for r in rows if r["keck_binary"]]
-            print(f"expected binaries found: {sum(power):.1f} of {len(power)}")
-        elif mode == "targets":
-            rows = list(pool.map(test_star, [(s, *dirs) for s in stars]))
-            write(ROOT / "survey/rvs_targets.csv", rows)
-            found = sum(r["flagged"] for r in rows if r["keck_binary"])
-            false = sum(r["flagged"] for r in rows if not r["keck_binary"])
-            usable = sum(r["transits"] >= MIN_TRANSITS for r in rows)
-            print(f"usable {usable}/24, binaries found {found}/16, others flagged {false}/8")
+            rows = list(pool.map(calibrate, [(s, dirs[0], N_INJECT) for s in stars]))
         else:
-            raise SystemExit(__doc__)
+            rows = list(pool.map(test_star, [(s, *dirs) for s in stars]))
+    write(ROOT / f"survey/rvs_{sample}_{mode}.csv", rows)
     for r in rows:
         print(*r.values(), sep="\t")
+    power = [r["power"] for r in rows if r["binary"]]
+    print(f"expected binaries found: {sum(power):.1f} of {len(power)}")
+    if mode == "targets":
+        for binary, name in ((True, "binaries"), (False, "others")):
+            group = [r["flagged"] for r in rows if r["binary"] == binary]
+            print(f"{name} flagged: {sum(group)} of {len(group)}")
 
 
 if __name__ == "__main__":
