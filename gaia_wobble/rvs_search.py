@@ -22,9 +22,12 @@ from gaia_wobble import rvs_feasibility as rf
 
 ROOT = rf.ROOT
 CONTROLS = ROOT / "survey/rvs_controls.csv"
+WIDTHS = ROOT / "survey/rvs_line_width.json"
 WAVE = np.arange(8465, 8695, rf.PIXEL)
 N_CONTROLS = 20  # controls per target, nearest in signal-to-noise and colour
 N_PHASES = 12
+FIRST_SHARP_DAY = -985.0  # spectra taken earlier, before the first refocus, are blurred
+FLOOR = 0.008  # error per pixel left after the line-width correction
 N_INJECT = 3
 ALPHA = 0.02
 WOBBLE = (0.01, 0.02, 0.04, 0.06)  # velocity of a single star as a fraction of the separation
@@ -122,13 +125,87 @@ def centre(data, velocity):
     return flatten(np.array([np.interp(source, WAVE, row) for row in data]))
 
 
-def load_star(path, bank):
+def visit(transit_id):
+    """Days after J2017.5, telescope (0 or 1) and CCD row encoded in a transit id."""
+    i = int(transit_id)
+    return (i >> 17) * 204800 / 86400e9 - rf.EPOCH, i >> 15 & 3, i >> 12 & 7
+
+
+def width_profile(data, weights):
+    """Change in a star's mean spectrum per km^2/s^2 of added line variance."""
+    mean = weights @ data / weights.sum()
+    shifted_pair = [np.interp(WAVE * (1 + v / rf.C), WAVE, mean) for v in (-12, 12)]
+    return flatten(np.mean(shifted_pair, axis=0)[None])[0] / 144 - mean / 144
+
+
+def width_changes(data, weights):
+    """Added line variance of each transit, with its error, in km^2/s^2."""
+    shape = width_profile(data, weights)
+    moving = data - weights @ data / weights.sum()
+    return moving @ shape / (shape @ shape), 1 / np.sqrt(weights * (shape @ shape))
+
+
+def instrument_width(ids):
+    """Line variance added by the instrument, measured on control stars."""
+    table = json.loads(WIDTHS.read_text())
+    out = []
+    for t, telescope, row in map(visit, ids):
+        base = np.interp(t, table["day"], table["variance"][telescope])
+        out.append(base + table["row"][telescope][row - 4])
+    return np.array(out)
+
+
+def load_star(path, bank, correct=True):
     ids, flux, error = read_zip(path)
     usable, data, weights = reduce(flux, error)
     ids = [i for i, k in zip(ids, usable, strict=True) if k]
     if len(ids):
         data = centre(data, systemic(data, weights, bank))
+    if correct and len(ids):
+        sharp = np.array([visit(i)[0] > FIRST_SHARP_DAY for i in ids])
+        ids = [i for i, k in zip(ids, sharp, strict=True) if k]
+        data, weights = data[sharp], weights[sharp]
+        if len(ids):
+            extra = instrument_width(ids)
+            data = data - np.outer(
+                extra - np.average(extra, weights=weights), width_profile(data, weights)
+            )
+            weights = 1 / (1 / weights + FLOOR**2)
     return ids, data, weights
+
+
+def measure_instrument(control_dir):
+    """Write the instrument's line variance against time, telescope and CCD row."""
+    spec = rf.Spectra()
+    rows = []
+    with CONTROLS.open() as f:
+        used = [r for r in csv.DictReader(f) if r["used"] == "yes"]
+    for r in used:
+        path = Path(control_dir) / f"{r['source_id']}.zip"
+        ids, data, weights = load_star(path, bank_for(spec, float(r["bp_rp"])), correct=False)
+        sharp = np.array([visit(i)[0] > FIRST_SHARP_DAY for i in ids], bool)
+        if sharp.sum() < MIN_TRANSITS:
+            continue
+        kept = [i for i, k in zip(ids, sharp, strict=True) if k]
+        change, error = width_changes(data[sharp], weights[sharp])
+        rows += [(*visit(i), c, e) for i, c, e in zip(kept, change, error, strict=True)]
+    day, telescope, row, change, error = np.array(rows).T
+    w = 1 / (error**2 + 8.0**2)
+    edges = np.concatenate([np.arange(-1000, 900, 60), [940]])
+    slot = np.clip(np.digitize(day, edges) - 1, 0, len(edges) - 2)
+    base, by_row = np.zeros((2, len(edges) - 1)), np.zeros((2, 4))
+    for _ in range(10):
+        for k in (0, 1):
+            for j in range(len(edges) - 1):
+                q = (telescope == k) & (slot == j)
+                left = change[q] - by_row[k][row[q].astype(int) - 4]
+                base[k, j] = np.average(left, weights=w[q]) if q.any() else 0.0
+            for j in range(4):
+                q = (telescope == k) & (row == j + 4)
+                by_row[k, j] = np.average(change[q] - base[k][slot[q]], weights=w[q])
+    middle = (edges[:-1] + edges[1:]) / 2
+    table = dict(day=middle.tolist(), variance=base.round(2).tolist(), row=by_row.round(2).tolist())
+    WIDTHS.write_text(json.dumps(table) + "\n")
 
 
 def target_times(star):

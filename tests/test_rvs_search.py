@@ -47,6 +47,24 @@ class RvsSearch(unittest.TestCase):
         null = rs.score(self.star, t, data, w, self.bank, rng)
         self.assertGreater(rs.score(self.star, t, mixed, w, self.bank, rng), null + 25)
 
+    def test_transit_id_gives_time_and_telescope(self):
+        # Transit of Gaia DR4 451800567787263872 with a published CCD time.
+        day, telescope, row = rs.visit("39410766572737571")
+        self.assertAlmostEqual(
+            (day + rf.EPOCH) * 86400e9, 61579393334908924, delta=120e9
+        )  # the spectrograph is crossed about 70 s after the first detector
+        self.assertIn(telescope, (0, 1))
+        self.assertIn(row, (4, 5, 6, 7))
+
+    def test_width_changes_recover_added_variance(self):
+        profile = self.spec.profile("T03500_p00", rf.SIGMA_LSF)
+        broad = self.spec.profile("T03500_p00", np.hypot(rf.SIGMA_LSF, 5))
+        data = rs.flatten(
+            np.concatenate([self.spec.sample(p, np.zeros(10)) for p in (profile, broad)])
+        )
+        change, _ = rs.width_changes(data, np.ones(20))
+        self.assertAlmostEqual(change[10:].mean() - change[:10].mean(), 25, delta=5)
+
     def test_read_zip_uses_the_released_layout(self):
         text = io.StringIO()
         text.write("source_id,transit_id,wavelength,flux,flux_error\n")

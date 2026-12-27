@@ -123,7 +123,7 @@ Scored once on 27 December 2026 with the code in commit `410e172`. **The test fa
 | Binaries flagged | at least 9 of 15 | 10 of 15 | Pass |
 | Planet and brown dwarf hosts flagged | at most 1 of 13 | 2 of 13 | Fail |
 
-The flagged hosts are HD 5433 and HD 132406. The missed binaries are TYC 4730-512-1, 2M1820+68, HD 68638, HD 3221 and BD+35 5080. Scores are in `survey/rvs_known_outcomes_targets.csv`. Binaries are flagged more often than the other stars (one-sided Fisher exact test, p = 0.008), so the scores carry information, but the false-alarm rate is higher than the 2% set on control stars.
+The flagged hosts are HD 5433 and HD 132406. The missed binaries are TYC 4730-512-1, 2M1820+68, HD 68638, HD 3221 and BD+35 5080. Scores are in `survey/second_test/`. Binaries are flagged more often than the other stars (one-sided Fisher exact test, p = 0.008), so the scores carry information, but the false-alarm rate is higher than the 2% set on control stars.
 
 ## Checks made after the test
 
@@ -136,3 +136,28 @@ These checks used the results above. They are not part of the test.
 - **C20** (Gaia DR4 4856589593427491328) falls from 51 to 40 without one transit and to 30 without two. Its threshold is 4.4. The signal peaks at the catalogue phase and none of 200 random transit orders scored above 24. GEODES III gives a completeness of 0.63 for its single Keck spectrum. C20 is a candidate twin binary. It is not confirmed, because this method also flagged two real companion hosts.
 
 A rule that rejects signals carried by one transit would remove HD 5433 and C11. It has not been tested on new stars.
+
+# Instrument correction, made after both tests
+
+The false alarms led to an instrument effect. HD 132406 had broad lines in every transit from its first five weeks and normal lines afterwards. All control stars show the same change. Until at least 26 September 2014, spectra have 60 to 80 km²/s² of extra line variance. From 6 October 2014 the excess is below 10 km²/s². The step is probably a refocus of the telescope, but this was not checked against the mission log. Two equal stars separated by 20 km/s add 100 km²/s². There are also smaller drifts, and offsets between the two telescopes and the CCD rows.
+
+The search now drops transits before the step, subtracts the remaining change measured on control stars, and adds a noise floor of 0.8% per pixel. `survey/rvs_line_width.json` holds the measured correction.
+
+Both samples were used to find this problem, so the results below are development results, not a test.
+
+| | Binaries flagged | Other stars flagged |
+|---|---:|---:|
+| GEODES cool stars | 10 of 16 | 1 of 8 (C20) |
+| Stars from other studies | 11 of 15 | 1 of 13 (2M0809+07, 4.13 against a threshold of 4.01) |
+
+HD 132406, HD 5433 and C11 now score zero. HD 3221 cannot be tested in this way, because its lines are too broad. HD 68638 still scores zero at its catalogue orbit, and the cause is not known.
+
+# Prediction for Gaia-ASOI-04125 (C20)
+
+Recorded on 27 December 2026. Gaia DR4 4856589593427491328 is a published planet candidate with a period of 60.5 days and a mass of 12.4 Jupiter masses if the companion is dark. The RVS spectra suggest that it is a twin binary instead:
+
+- The score is 56 against a threshold of 3.9. It is 46 without its most important transit and 31 without three.
+- Line variance rises with the square of the predicted separation, with slope 0.089 ± 0.011. A single star gives 0 and two equal stars give 0.25 at most. The confirmed binaries C2 and C24 give 0.100 and 0.096.
+- Keck saw one set of lines on 9 December 2026. The orbit predicts a separation of only 6 km/s on that night (68% range 2 to 14).
+
+**If it is a twin binary, a high-resolution spectrum should show two sets of lines about 25 km/s apart around 22 January 2027** (68% range 19 to 34 km/s, 97% chance of more than 10 km/s) and about 31 km/s apart around 26 February 2027. A single, narrow set of lines on both dates would refute the prediction.
