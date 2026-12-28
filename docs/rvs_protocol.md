@@ -189,3 +189,23 @@ Some labels may be wrong. The two stars seen by APOGEE or GALAH can be the inner
 - At most 4 of the 82 other stars are flagged. A method with a 2% false-alarm rate passes this 98% of the time, and one with a 10% rate passes 8% of the time.
 
 Stars with no usable spectra count as not flagged.
+
+## Result
+
+Scored once on 28 December 2026 with the code in commit `f2d0c76`. **The test passed.**
+
+| Criterion | Required | Result | |
+|---|---:|---:|---|
+| Binaries flagged | at least 40 of 79 | 68 of 79 | Pass |
+| Other stars flagged | at most 4 of 82 | 0 of 82 | Pass |
+
+The binaries flagged are 47 of 53 from APOGEE and 21 of 26 from GALAH. The recovery rate is 86% (95% interval 76 to 93%). With no false alarms in 82 stars, the false-alarm rate is below 3.6% at 95% confidence. Scores are in `survey/rvs_survey_binaries_targets.csv`.
+
+## Limits
+
+These points were worked out after the test.
+
+- The two groups differ. The binaries are fainter and redder: their median BP−RP is 1.65, and most of the other stars are bluer than 1.0. Among stars with BP−RP of 0.7 to 1.3 and signal-to-noise of 30 to 200, 19 of 20 binaries and 0 of 23 other stars are flagged. The false-alarm rate for red stars is less well tested.
+- The binaries were already seen as double-lined by another survey, and their published separations agree with the Gaia orbit. A random twin binary would be harder to find.
+- Only 6 of the binaries have a dark-companion mass below 20 Jupiter masses, and 3 of them are flagged. The recovery rate for planet candidates is uncertain.
+- One single star, PDS 70, passed its threshold (30.3 against 11.6) and was rejected by the leave-one-out rule. It is a young, active star.
