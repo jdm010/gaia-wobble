@@ -2,8 +2,10 @@
 
     python -m gaia_wobble.rvs_search controls SAMPLE   # calibrate on control stars
     python -m gaia_wobble.rvs_search targets SAMPLE    # score the sample
+    python -m gaia_wobble.rvs_search survey SAMPLE     # score with decoys; can be resumed
 
-SAMPLE names a file in survey/: geodes_cool, known_outcomes or survey_binaries.
+SAMPLE names a file in survey/: geodes_cool, known_outcomes,
+survey_binaries or planet_candidates.
 Download the spectra first with gaia_wobble.rvs_fetch. docs/rvs_protocol.md gives
 the rules for each test.
 """
@@ -394,12 +396,8 @@ def calibrate(star):
     )
 
 
-def test_star(star):
-    row = calibrate(star)
-    c = setup()
-    bank = bank_for(c["spec"], star["bp_rp"])
-    ids, data, weights = load_star(SPECTRA / f"{star['source_id']}.zip", bank)
-    t = np.array([visit(i)[0] for i in ids])
+def decide(star, cut, t, data, weights, bank):
+    """Score a star, then require the score to survive the loss of any one transit."""
 
     def value(keep):
         rng = np.random.default_rng([12, int(star["label"][1:])])
@@ -407,34 +405,68 @@ def test_star(star):
 
     every = np.arange(len(t))
     full = value(every) if len(t) >= MIN_TRANSITS else 0.0
-    # A real orbit does not depend on one transit.
     weakest = full
-    if full > row["cut"]:
+    if full > cut:
         weakest = min(value(np.delete(every, k)) for k in every)
-    return dict(
-        row,
+    return full, weakest
+
+
+def test_star(star, decoy=False):
+    row = calibrate(star)
+    bank = bank_for(setup()["spec"], star["bp_rp"])
+    ids, data, weights = load_star(SPECTRA / f"{star['source_id']}.zip", bank)
+    t = np.array([visit(i)[0] for i in ids])
+    full, weakest = decide(star, row["cut"], t, data, weights, bank)
+    row.update(
         transits=len(t),
         score=round(full, 2),
         without_best=round(weakest, 2),
         flagged=bool(weakest > row["cut"]),
     )
+    if decoy:
+        # The same spectra with the orbit a quarter to three quarters of a period out.
+        rng = np.random.default_rng([13, int(star["label"][1:])])
+        orbit = dict(star["orbit"])
+        orbit["t_periastron"] += orbit["period"] * rng.uniform(0.25, 0.75)
+        full, weakest = decide({**star, "orbit": orbit}, row["cut"], t, data, weights, bank)
+        row.update(decoy_score=round(full, 2), decoy_flagged=bool(weakest > row["cut"]))
+    return row
+
+
+def survey_star(star):
+    return test_star(star, decoy=True)
+
+
+MODES = {"controls": calibrate, "targets": test_star, "survey": survey_star}
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] not in ("controls", "targets"):
+    if len(sys.argv) != 3 or sys.argv[1] not in MODES:
         raise SystemExit(__doc__)
     mode, sample = sys.argv[1:]
     stars = json.loads((ROOT / f"survey/{sample}.json").read_text())
-    rows = []
     out = ROOT / f"survey/rvs_{sample}_{mode}.csv"
-    with ProcessPoolExecutor(6) as pool, out.open("w", newline="") as f:
-        for row in pool.map(calibrate if mode == "controls" else test_star, stars):
+    done = set()
+    if mode == "survey" and out.exists():
+        with out.open() as f:
+            done = {r["label"] for r in csv.DictReader(f)}
+    stars = [s for s in stars if s["label"] not in done]
+    rows = []
+    with ProcessPoolExecutor(6) as pool, out.open("a" if done else "w", newline="") as f:
+        for row in pool.map(MODES[mode], stars):
             if not rows:
                 writer = csv.DictWriter(f, row)
-                writer.writeheader()
+                if not done:
+                    writer.writeheader()
             writer.writerow(row)
             f.flush()
             rows.append(row)
+    if mode == "survey":
+        with out.open() as f:
+            rows = list(csv.DictReader(f))
+        for name in ("flagged", "decoy_flagged"):
+            print(f"{name}: {sum(r[name] == 'True' for r in rows)} of {len(rows)}")
+        return
     power = [r["power"] for r in rows if r["binary"]]
     print(f"expected binaries found: {sum(power):.1f} of {len(power)}")
     if mode == "targets":

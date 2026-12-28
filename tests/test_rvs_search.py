@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -28,6 +29,20 @@ class RvsSearch(unittest.TestCase):
         for v in (-280, -40, 0, 158, 300):
             _, data, w = rs.reduce(*self.spectra(v))
             self.assertAlmostEqual(rs.systemic(data, w, self.bank), v, delta=2)
+
+    def test_flag_must_survive_the_loss_of_any_transit(self):
+        t = np.arange(10.0)
+        data = np.zeros((10, 1))
+        data[3] = 50
+        star = {"label": "S1"}
+
+        def total(star, t, data, weights, bank, rng):
+            return float(data.sum())
+
+        with mock.patch.object(rs, "score", total):
+            self.assertEqual(rs.decide(star, 6, t, data, data, None), (50, 0))
+            self.assertEqual(rs.decide(star, 6, t, data + 1, data, None), (60, 9))
+            self.assertEqual(rs.decide(star, 6, t[:7], data[:7], data, None), (0, 0))
 
     def test_reduce_drops_empty_transits_and_masks_spikes(self):
         flux, error = self.spectra(0)

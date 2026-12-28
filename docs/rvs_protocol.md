@@ -209,3 +209,24 @@ These points were worked out after the test.
 - The binaries were already seen as double-lined by another survey, and their published separations agree with the Gaia orbit. A random twin binary would be harder to find.
 - Only 6 of the binaries have a dark-companion mass below 20 Jupiter masses, and 3 of them are flagged. The recovery rate for planet candidates is uncertain.
 - One single star, PDS 70, passed its threshold (30.3 against 11.6) and was rejected by the leave-one-out rule. It is a young, active star.
+
+# Search of Gaia companion candidates
+
+Written on 28 December 2026, after the third test passed and before any spectra of these stars were downloaded.
+
+## Sample
+
+The sample starts from the 3,987 stars in Gaia's strict sample with a dark-companion mass below 20 Jupiter masses. It keeps stars inside the limits of the third test that no earlier step used. It also drops stars far above the main sequence (M_G < 3 + 2 (BP−RP − 0.65)), because the mass scale is for dwarfs. This leaves 1,100 stars, listed in `survey/planet_candidates.json`. Most of the others are too faint (G_RVS above 12). For 680 of the 1,100, Gaia gives a probability of at least 0.5 that the companion is dark.
+
+## Rules
+
+- The method, thresholds and leave-one-out rule are those of the third test.
+- **Decoys.** Each star is also scored with its orbit moved by a random 0.25 to 0.75 of a period. Decoy flags estimate how many flags come from the star or the instrument instead of the orbit. Real binaries can also raise decoy flags, so the estimate is probably too high.
+- Each star is scored once, and every score is published, including those that are not flagged.
+
+## What will be reported
+
+- The number flagged and the number of decoys flagged. If decoy flags exceed a quarter of the flags, the list will not be presented as a list of binaries.
+- The same counts for stars with a dark-companion probability of at least 0.5 and a mass below 13 Jupiter masses, which are the most planet-like candidates.
+- A flagged star is a *candidate twin binary*. It needs a high-resolution spectrum to confirm it.
+- A star that is not flagged is not a confirmed planet host. The injected binaries give the chance of a miss for each star.
