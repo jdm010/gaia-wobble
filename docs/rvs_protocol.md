@@ -161,3 +161,31 @@ Recorded on 27 December 2026. Gaia DR4 4856589593427491328 is a published planet
 - Keck saw one set of lines on 9 December 2026. The orbit predicts a separation of only 6 km/s on that night (68% range 2 to 14).
 
 **If it is a twin binary, a high-resolution spectrum should show two sets of lines about 25 km/s apart around 22 January 2027** (68% range 19 to 34 km/s, 97% chance of more than 10 km/s) and about 31 km/s apart around 26 February 2027. A single, narrow set of lines on both dates would refute the prediction.
+
+# Third test: 161 new stars
+
+Written on 28 December 2026, before any spectra of these stars were downloaded. The published classes were known. The sample is in `survey/survey_binaries.json`.
+
+## Sample
+
+No star was used in the first two tests or as a control.
+
+- **79 binaries.** Double-lined stars from APOGEE (Kounkel et al. 2021, 53 stars) and GALAH (Traven et al. 2020, 26 stars), matched within 2″ to Gaia companion candidates. The published line separation must be at most 1.1 times the largest separation that the Gaia orbit allows (95th percentile).
+- **82 other stars.** 34 warm stars that GEODES III reports as single, and 48 hosts of known planets.
+- **All stars.** A DR4 orbit with complete errors, a period of 30 to 2,000 days, a dark-companion mass of at most 100 Jupiter masses where one is given, G_RVS of at most 12, BP−RP of 0.65 to 3.3, at least 12 RVS transits, and a total signal-to-noise of at most 900.
+
+Some labels may be wrong. The two stars seen by APOGEE or GALAH can be the inner pair of a triple, which would not follow the Gaia orbit. A star reported as single can be a binary that was observed when its lines overlapped.
+
+## Rules
+
+- The instrument correction is applied, and transits before 21 October 2014 are dropped.
+- The threshold is the 98th percentile of 240 control scores per target, and never less than 6.
+- A star is flagged only if its score stays above the threshold after any one transit is left out.
+- The code is frozen by the commit that adds this section. The targets are scored once.
+
+## Pass criteria
+
+- At least 40 of the 79 binaries are flagged. Binaries injected into control spectra predict 71.0, with a standard deviation of 2.3 (`survey/rvs_survey_binaries_controls.csv`). That prediction does not include the leave-one-out rule or wrong labels, so the criterion is set much lower.
+- At most 4 of the 82 other stars are flagged. A method with a 2% false-alarm rate passes this 98% of the time, and one with a 10% rate passes 8% of the time.
+
+Stars with no usable spectra count as not flagged.

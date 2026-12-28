@@ -1,12 +1,11 @@
 """Search real Gaia RVS epoch spectra for a second star on the astrometric orbit.
 
-    python -m gaia_wobble.rvs_search controls SAMPLE CONTROL_DIR   # develop and calibrate
-    python -m gaia_wobble.rvs_search targets SAMPLE CONTROL_DIR TARGET_DIR
+    python -m gaia_wobble.rvs_search controls SAMPLE   # calibrate on control stars
+    python -m gaia_wobble.rvs_search targets SAMPLE    # score the sample
 
-SAMPLE is ``geodes_cool`` or ``known_outcomes``.
-
-Each directory holds one DataLink zip of EPOCH_SPECTRUM_RVS files per source.
-docs/rvs_protocol.md gives the rules for using the two commands.
+SAMPLE names a file in survey/: geodes_cool, known_outcomes or survey_binaries.
+Download the spectra first with gaia_wobble.rvs_fetch. docs/rvs_protocol.md gives
+the rules for each test.
 """
 
 import csv
@@ -14,7 +13,6 @@ import json
 import sys
 import zipfile
 from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
 
 import numpy as np
 
@@ -22,6 +20,7 @@ from gaia_wobble import rvs_feasibility as rf
 
 ROOT = rf.ROOT
 CONTROLS = ROOT / "survey/rvs_controls.csv"
+SPECTRA = ROOT / "data/rvs"
 WIDTHS = ROOT / "survey/rvs_line_width.json"
 WAVE = np.arange(8465, 8695, rf.PIXEL)
 N_CONTROLS = 20  # controls per target, nearest in signal-to-noise and colour
@@ -29,6 +28,7 @@ N_PHASES = 12
 FIRST_SHARP_DAY = -985.0  # spectra taken earlier, before the first refocus, are blurred
 FLOOR = 0.008  # error per pixel left after the line-width correction
 N_INJECT = 3
+MIN_CUT = 6.0  # lowest score that can be flagged
 ALPHA = 0.02
 WOBBLE = (0.01, 0.02, 0.04, 0.06)  # velocity of a single star as a fraction of the separation
 LIGHT = (0.25, 0.375, 0.5, 0.625, 0.75)
@@ -174,14 +174,14 @@ def load_star(path, bank, correct=True):
     return ids, data, weights
 
 
-def measure_instrument(control_dir):
+def measure_instrument():
     """Write the instrument's line variance against time, telescope and CCD row."""
     spec = rf.Spectra()
     rows = []
     with CONTROLS.open() as f:
         used = [r for r in csv.DictReader(f) if r["used"] == "yes"]
     for r in used:
-        path = Path(control_dir) / f"{r['source_id']}.zip"
+        path = SPECTRA / f"{r['source_id']}.zip"
         ids, data, weights = load_star(path, bank_for(spec, float(r["bp_rp"])), correct=False)
         sharp = np.array([visit(i)[0] > FIRST_SHARP_DAY for i in ids], bool)
         if sharp.sum() < MIN_TRANSITS:
@@ -305,7 +305,7 @@ def score(star, t, data, weights, bank, rng):
 _CACHE = {}
 
 
-def setup(control_dir):
+def setup():
     if not _CACHE:
         spec = rf.Spectra()
         with CONTROLS.open() as f:
@@ -314,7 +314,7 @@ def setup(control_dir):
             }
         controls = {}
         for name, colour in used.items():
-            path = Path(control_dir) / f"{name}.zip"
+            path = SPECTRA / f"{name}.zip"
             if not path.exists():
                 continue
             _, data, weights = load_star(path, bank_for(spec, colour))
@@ -365,11 +365,11 @@ def pair(times, data, weights, rng):
     )
 
 
-def calibrate(job):
-    star, control_dir, n_inject = job
-    c = setup(control_dir)
+def calibrate(star):
+    c = setup()
     bank = bank_for(c["spec"], star["bp_rp"])
     times = target_times(star)
+    times = times[times > FIRST_SHARP_DAY]
     null, twin = [], []
     rng = np.random.default_rng([11, int(star["label"][1:])])
     for name in nearest_controls(star, c["controls"]):
@@ -379,56 +379,62 @@ def calibrate(job):
             mass = 2 * star["m1"] * (1 + 0.1 * rng.normal())
             seps = rf.separation(t, rf.draw_orbit(fake["orbit"], rng), mass)
             null.append(score(fake, t, wobble(data, seps, rng), w, bank, rng))
-            if k < n_inject:
+            if k < N_INJECT:
                 ratio = star["flux_ratio"] or rng.uniform(0.5, 1.0)
                 mixed = inject(data, w, seps, ratio, c["spec"], rng)
                 twin.append(score(fake, t, mixed, w, bank, rng))
-    cut = float(np.quantile(null, 1 - ALPHA, method="higher"))
+    cut = max(float(np.quantile(null, 1 - ALPHA, method="higher")), MIN_CUT)
     return dict(
         label=star["label"],
+        source_id=star["source_id"],
         binary=star["binary"],
         cut=round(cut, 2),
-        median_null=round(float(np.median(null)), 2),
-        median_twin=round(float(np.median(twin)), 2) if twin else None,
-        power=round(float(np.mean(np.array(twin) > cut)), 3) if twin else None,
+        median_twin=round(float(np.median(twin)), 2),
+        power=round(float(np.mean(np.array(twin) > cut)), 3),
     )
 
 
-def test_star(job):
-    star, control_dir, target_dir = job
-    c = setup(control_dir)
+def test_star(star):
+    row = calibrate(star)
+    c = setup()
     bank = bank_for(c["spec"], star["bp_rp"])
-    row = calibrate((star, control_dir, N_INJECT))
-    ids, data, weights = load_star(Path(target_dir) / f"{star['source_id']}.zip", bank)
-    when = json.loads((Path(target_dir) / "times.json").read_text())
-    known = [k for k, i in enumerate(ids) if i in when]
-    data, weights = data[known], weights[known]
-    t = np.array([when[ids[k]] for k in known]) - rf.EPOCH
-    rng = np.random.default_rng([12, int(star["label"][1:])])
-    value = score(star, t, data, weights, bank, rng) if len(t) >= MIN_TRANSITS else 0.0
-    return dict(row, transits=len(t), score=round(value, 2), flagged=bool(value > row["cut"]))
+    ids, data, weights = load_star(SPECTRA / f"{star['source_id']}.zip", bank)
+    t = np.array([visit(i)[0] for i in ids])
 
+    def value(keep):
+        rng = np.random.default_rng([12, int(star["label"][1:])])
+        return score(star, t[keep], data[keep], weights[keep], bank, rng)
 
-def write(path, rows):
-    with path.open("w", newline="") as f:
-        w = csv.DictWriter(f, rows[0])
-        w.writeheader()
-        w.writerows(rows)
+    every = np.arange(len(t))
+    full = value(every) if len(t) >= MIN_TRANSITS else 0.0
+    # A real orbit does not depend on one transit.
+    weakest = full
+    if full > row["cut"]:
+        weakest = min(value(np.delete(every, k)) for k in every)
+    return dict(
+        row,
+        transits=len(t),
+        score=round(full, 2),
+        without_best=round(weakest, 2),
+        flagged=bool(weakest > row["cut"]),
+    )
 
 
 def main():
-    if len(sys.argv) not in (4, 5) or sys.argv[1] not in ("controls", "targets"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("controls", "targets"):
         raise SystemExit(__doc__)
-    mode, sample, *dirs = sys.argv[1:]
+    mode, sample = sys.argv[1:]
     stars = json.loads((ROOT / f"survey/{sample}.json").read_text())
-    with ProcessPoolExecutor(6) as pool:
-        if mode == "controls":
-            rows = list(pool.map(calibrate, [(s, dirs[0], N_INJECT) for s in stars]))
-        else:
-            rows = list(pool.map(test_star, [(s, *dirs) for s in stars]))
-    write(ROOT / f"survey/rvs_{sample}_{mode}.csv", rows)
-    for r in rows:
-        print(*r.values(), sep="\t")
+    rows = []
+    out = ROOT / f"survey/rvs_{sample}_{mode}.csv"
+    with ProcessPoolExecutor(6) as pool, out.open("w", newline="") as f:
+        for row in pool.map(calibrate if mode == "controls" else test_star, stars):
+            if not rows:
+                writer = csv.DictWriter(f, row)
+                writer.writeheader()
+            writer.writerow(row)
+            f.flush()
+            rows.append(row)
     power = [r["power"] for r in rows if r["binary"]]
     print(f"expected binaries found: {sum(power):.1f} of {len(power)}")
     if mode == "targets":

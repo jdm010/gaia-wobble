@@ -76,8 +76,11 @@ def draw_orbit(o, rng):
     """Draw an orbit from the catalogue errors, keeping the well-measured orbital phase."""
     period = max(o["period"] + o["period_error"] * rng.normal(), 0.5 * o["period"])
     ecc = -1.0
-    while not 0 <= ecc < 0.95:
+    for _ in range(100):
         ecc = o["eccentricity"] + o["eccentricity_error"] * rng.normal()
+        if 0 <= ecc < 0.95:
+            break
+    ecc = min(max(ecc, 0.0), 0.95)  # a sharply measured value can lie outside the range
     shift = o["arg_periastron_error"] * rng.normal()
     from_arg = o["period"] * o["arg_periastron_error"] / 360
     rest = np.sqrt(max(o["t_periastron_error"] ** 2 - from_arg**2, 0))

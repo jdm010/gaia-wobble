@@ -45,6 +45,10 @@ class RvsFeasibility(unittest.TestCase):
         self.assertGreater(years.min(), 2014.5)
         self.assertLess(years.max(), 2020.1)
 
+    def test_extreme_eccentricity_does_not_block_orbit_draws(self):
+        orbit = {**self.stars[0]["orbit"], "eccentricity": 0.98, "eccentricity_error": 0.001}
+        self.assertEqual(rf.draw_orbit(orbit, np.random.default_rng(0))[1], 0.95)
+
     def test_zero_separation_cannot_reveal_a_second_star(self):
         rng = np.random.default_rng(2)
         star = self.stars[0]
