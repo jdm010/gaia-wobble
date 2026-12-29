@@ -336,7 +336,7 @@ Some flagged stars have a known neighbour within an arcsecond in the Washington 
 
 # S1012 is a twin binary
 
-Written on 30 December 2026, after the archive check. This is a detailed study of one star, not a registered test.
+Written on 29 December 2026, after the archive check. This is a detailed study of one star, not a registered test.
 
 S1012 is Gaia DR4 6647631019317444480, also called NLTT 45832, GJ 700 B and HD 164427 B. If its companion were dark, the Gaia orbit would give a brown dwarf of 17.6 Jupiter masses. The spectra show two stars of similar brightness.
 
