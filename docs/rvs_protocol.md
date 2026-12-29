@@ -324,3 +324,12 @@ After this check, the scored stars were compared with published follow-up. These
 - **Published dark companions:** the Gaia DR4 planet catalogue paper ([Sozzetti et al. 2026](https://arxiv.org/abs/2612.15775)) lists 18 of the 1,100 stars as validated or single-lined with HARPS-N. The search flags none of them.
 
 S661 is one of the three flagged stars in the most planet-like group. The search alone gave no evidence of an excess in that group, but this star is a published binary.
+
+**Binary catalogues.** All 1,100 stars were then searched for in APOGEE, GALAH, LAMOST, Gaia-ESO, RAVE and SB9 lists of double-lined stars, as far as the VizieR mirror at Harvard holds them. Three more stars have a published double-lined entry:
+
+- S605 (APOGEE and LAMOST) and S1058 (APOGEE) are flagged.
+- S1019 (LAMOST) is not flagged. It has a dark probability of 1.0.
+
+With these, 10 of the 1,100 stars are published as double-lined, and the search flags 6. This is not a clean recovery rate, because the third test had already used most APOGEE and GALAH binaries, and they were left out of the search. S1012 is in none of these lists.
+
+Some flagged stars have a known neighbour within an arcsecond in the Washington Double Star catalogue (S186, S617 and S732). Light from a neighbour could affect their spectra, so they need separate checks.
