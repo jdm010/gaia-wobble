@@ -296,3 +296,31 @@ If the companion is a star of similar mass, the orbit predicts these line separa
 | S811 | 5486916932205092352 | No | 10 Dec 2024 | 11 | 9 to 13 | 7 to 15 |
 
 **Rule.** A star counts as double-lined if its cross-correlation with a cool-star spectrum has two peaks at least 4 km/s apart, and the second peak is at least 0.3 of the first and at least five times the noise. The prediction holds if the separation is also inside the 95% range. One narrow peak refutes the flag, unless the 95% range allows a separation too small to resolve.
+
+## Result
+
+Four of the six stars match the prediction and one flagged star does not match the rule. The sixth, S1012, is discussed below.
+
+| Star | Flagged | Night | Predicted (95%) | Measured, km/s | Second peak | Outcome |
+|---|---|---|---:|---:|---:|---|
+| S689 | Yes | 3 Oct 2024 | 5 to 20 | 13.8 | 0.86 | Prediction holds |
+| S706 | Yes | 2 Nov 2024 | 3 to 18 | 12.9 | 0.78 | Prediction holds |
+| S713 | Yes | 4 Oct 2024 | 11 to 20 | 16.5 | 0.86 | Prediction holds |
+| S811 | No | 10 Dec 2024 | 7 to 15 | 10.8 | 0.89 | Binary, missed by the search |
+| S661 | Yes | 2 Nov 2024 | 12 to 22 | 9.9 (blended) | 0.88 | Rule not met |
+
+- S661 shows two blended peaks. A two-star fit is much better than a one-star fit, but the peaks are not separate and the fitted separation is below the predicted range.
+- S811 had one narrow peak on 30 October 2024, when the orbit predicts 3 km/s, and two in December. Only 15% of injected binaries would have been found in its RVS data.
+- The eight single stars used as a check, including seven that the programme observed eight times or more, each show one peak.
+- **Change of method.** The first attempt used one star as the template, and residual absorption from the Earth's atmosphere gave false peaks. The final template is the median of seven stars, with atmospheric lines masked. This was decided after seeing the first attempt.
+- **S1012** was measured by autocorrelation, not by the registered cross-correlation, because no suitable FEROS or X-shooter template was at hand. Its lines repeat at 17 to 19 km/s in 2004 (four wavelength ranges) and at 33 to 35 km/s in 2013 (three ranges). The orbit predicts 25 (9 to 39) and 32 (20 to 42) km/s. This suggests a binary, but it does not count as a pass.
+
+## Published results for the scored stars
+
+After this check, the scored stars were compared with published follow-up. These labels were not used to choose or score any star.
+
+- **S661, S689, S706, S713 and S811 were already published as double-lined** by the team that took the NIRPS spectra ([Kalinowski et al. 2026](https://arxiv.org/abs/2611.41859)). They are not discoveries of this project. The search sample should have listed them as stars with known outcomes.
+- **Published binaries:** 7 of the 1,100 stars are published as double-lined, by that team or by [Stefánsson et al. 2024](https://arxiv.org/abs/2410.05654). The search flags 4 (S661, S689, S706, S713) and misses 3 (S350, S811, S1025). S350 passed the threshold but failed the leave-one-out rule.
+- **Published dark companions:** the Gaia DR4 planet catalogue paper ([Sozzetti et al. 2026](https://arxiv.org/abs/2612.15775)) lists 18 of the 1,100 stars as validated or single-lined with HARPS-N. The search flags none of them.
+
+S661 is one of the three flagged stars in the most planet-like group. The search alone gave no evidence of an excess in that group, but this star is a published binary.
