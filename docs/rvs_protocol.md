@@ -278,3 +278,21 @@ The difference is not caused by colour alone. For BP−RP of 1.5 to 2.2, 44 of 1
 - The flagged shares are not contamination rates. They are not corrected for missed binaries or false alarms.
 
 Scores are in `survey/rvs_planet_candidates_survey.csv` and `survey/rvs_planet_candidates_quarter.csv`.
+
+# Check against archived high-resolution spectra
+
+Written on 29 December 2026, after finding these observations in the ESO archive and before opening any of the spectra. ESO programme 114.2758 observed candidate planets around cool stars with HARPS and NIRPS. It covers four flagged stars and one star that was scored and not flagged (S811). FEROS and X-shooter spectra exist for a fifth flagged star.
+
+If the companion is a star of similar mass, the orbit predicts these line separations in km/s:
+
+| Star | Gaia DR4 source | Flagged | Night | Median | 68% range | 95% range |
+|---|---|---|---|---:|---:|---:|
+| S661 | 4842246017566495232 | Yes | 2 Nov 2024 | 17 | 14 to 19 | 12 to 22 |
+| S689 | 4983571882081864960 | Yes | 3 Oct 2024 | 12 | 8 to 16 | 5 to 20 |
+| S706 | 5052449001298518528 | Yes | 2 Nov 2024 | 11 | 7 to 15 | 3 to 18 |
+| S713 | 5085864568417061120 | Yes | 4 Oct 2024 | 15 | 13 to 17 | 11 to 20 |
+| S1012 | 6647631019317444480 | Yes | 9 Jun 2004 | 25 | 9 to 39 | 2 to 51 |
+| S1012 | 6647631019317444480 | Yes | 16 Oct 2013 | 32 | 20 to 42 | 7 to 53 |
+| S811 | 5486916932205092352 | No | 10 Dec 2024 | 11 | 9 to 13 | 7 to 15 |
+
+**Rule.** A star counts as double-lined if its cross-correlation with a cool-star spectrum has two peaks at least 4 km/s apart, and the second peak is at least 0.3 of the first and at least five times the noise. The prediction holds if the separation is also inside the 95% range. One narrow peak refutes the flag, unless the 95% range allows a separation too small to resolve.
