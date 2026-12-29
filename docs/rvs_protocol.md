@@ -238,3 +238,43 @@ The sample starts from the 3,987 stars in Gaia's strict sample with a dark-compa
 - **Second decoy.** A shift near half a period can reproduce the separations of a near-circular orbit, so some decoys resemble the real orbit. The squared separations of the decoy and the real orbit have a correlation above 0.5 for 51 of the 1,100 stars. After the search, each star will also be scored with its orbit moved by exactly a quarter of a period, which leaves 5 such stars. Both decoy counts will be reported. The limit of a quarter applies to the second decoy, and the result under the original decoy will be stated beside it.
 - **Colour.** Flags and decoy flags will be reported separately for stars with BP−RP above and below 1.5. The third test had only 7 single stars redder than 1.5, and this search has many more.
 - **Gaia's own double-line results.** Flags will be compared with Gaia's Line Integral Analysis orbits (`rvs_two_body_orbit`) and its double-lined fraction. These list 8 of the 1,100 stars. In the third test they list 26 of the 79 binaries, and this method flagged 68.
+
+## Result
+
+All 1,100 stars were scored on 29 December 2026. The method flags **141 stars**.
+
+| Group | Stars | Flagged | First decoy | Second decoy | Injected binaries found |
+|---|---:|---:|---:|---:|---:|
+| All | 1,100 | 141 | 40 | 31 | 66% |
+| Dark probability below 0.5 | 407 | 132 | 36 | 28 | 60% |
+| Dark probability at least 0.5 | 680 | 9 | 3 | 3 | 70% |
+| ... and below 13 Jupiter masses | 590 | 3 | 1 | 2 | 68% |
+| BP−RP up to 1.5 | 674 | 48 | 17 | 12 | 77% |
+| BP−RP above 1.5 | 426 | 93 | 23 | 19 | 49% |
+
+Gaia gives no dark probability for 13 stars, and none of them is flagged.
+
+**Decoy limit.** Decoy flags may be at most a quarter of the flags. The second decoy gives 31 of 141 (22%) and meets the limit. The first decoy, which was the original rule, gives 40 of 141 (28%) and does not. The change of decoy was recorded during scoring, before any score was looked at. Of the stars with decoy flags, 34 of 40 and 24 of 31 are also flagged on their real orbit, so many of these flags probably come from real binaries.
+
+**Agreement with brightness.** Gaia's dark probability compares a star's brightness with the main sequence. It does not use the spectra. The flagged share falls steadily as that probability rises:
+
+| Dark probability | Stars | Flagged |
+|---|---:|---:|
+| 0 to 0.05 | 170 | 41% |
+| 0.05 to 0.2 | 170 | 29% |
+| 0.2 to 0.5 | 67 | 18% |
+| 0.5 to 0.9 | 85 | 7% |
+| 0.9 to 1 | 595 | 0.5% |
+
+The difference is not caused by colour alone. For BP−RP of 1.5 to 2.2, 44 of 124 stars with a low probability are flagged and 2 of 121 with a high one, with the same share of injected binaries found (50% and 49%).
+
+**Gaia's own double-line results** list 8 of the 1,100 stars, and 5 of those are flagged. The other 136 flagged stars are not in them.
+
+## What this does and does not show
+
+- The 141 stars are candidate twin binaries. None has been confirmed with a high-resolution spectrum.
+- Most were already doubtful from their brightness. The spectra add separate evidence that follows the orbit.
+- In the most planet-like group, 3 flags against 1 and 2 decoy flags is no evidence of an excess. These three stars should not be called binaries on this evidence.
+- The flagged shares are not contamination rates. They are not corrected for missed binaries or false alarms.
+
+Scores are in `survey/rvs_planet_candidates_survey.csv` and `survey/rvs_planet_candidates_quarter.csv`.

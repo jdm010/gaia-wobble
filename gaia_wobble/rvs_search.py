@@ -3,6 +3,7 @@
     python -m gaia_wobble.rvs_search controls SAMPLE   # calibrate on control stars
     python -m gaia_wobble.rvs_search targets SAMPLE    # score the sample
     python -m gaia_wobble.rvs_search survey SAMPLE     # score with decoys; can be resumed
+    python -m gaia_wobble.rvs_search quarter SAMPLE    # second decoy, after a survey
 
 SAMPLE names a file in survey/: geodes_cool, known_outcomes,
 survey_binaries or planet_candidates.
@@ -437,7 +438,28 @@ def survey_star(star):
     return test_star(star, decoy=True)
 
 
-MODES = {"controls": calibrate, "targets": test_star, "survey": survey_star}
+def quarter_star(star):
+    """Second decoy: the orbit a quarter of a period out, with the survey's threshold."""
+    bank = bank_for(setup()["spec"], star["bp_rp"])
+    ids, data, weights = load_star(SPECTRA / f"{star['source_id']}.zip", bank)
+    t = np.array([visit(i)[0] for i in ids])
+    orbit = dict(star["orbit"])
+    orbit["t_periastron"] += orbit["period"] / 4
+    full, weakest = decide({**star, "orbit": orbit}, star["cut"], t, data, weights, bank)
+    return dict(
+        label=star["label"],
+        source_id=star["source_id"],
+        decoy_score=round(full, 2),
+        decoy_flagged=bool(weakest > star["cut"]),
+    )
+
+
+MODES = {
+    "controls": calibrate,
+    "targets": test_star,
+    "survey": survey_star,
+    "quarter": quarter_star,
+}
 
 
 def main():
@@ -446,8 +468,13 @@ def main():
     mode, sample = sys.argv[1:]
     stars = json.loads((ROOT / f"survey/{sample}.json").read_text())
     out = ROOT / f"survey/rvs_{sample}_{mode}.csv"
+    resumable = mode in ("survey", "quarter")
+    if mode == "quarter":
+        with (ROOT / f"survey/rvs_{sample}_survey.csv").open() as f:
+            cuts = {r["label"]: float(r["cut"]) for r in csv.DictReader(f)}
+        stars = [{**s, "cut": cuts[s["label"]]} for s in stars]
     done = set()
-    if mode == "survey" and out.exists():
+    if resumable and out.exists():
         with out.open() as f:
             done = {r["label"] for r in csv.DictReader(f)}
     stars = [s for s in stars if s["label"] not in done]
@@ -461,10 +488,12 @@ def main():
             writer.writerow(row)
             f.flush()
             rows.append(row)
-    if mode == "survey":
+    if resumable:
         with out.open() as f:
             rows = list(csv.DictReader(f))
         for name in ("flagged", "decoy_flagged"):
+            if name not in rows[0]:
+                continue
             print(f"{name}: {sum(r[name] == 'True' for r in rows)} of {len(rows)}")
         return
     power = [r["power"] for r in rows if r["binary"]]
