@@ -352,3 +352,22 @@ S1012 lies 29″ from HD 164427, a G-type star with the same parallax and proper
 **Is it new?** The Multiple Star Catalog lists S1012 as a single companion. The Washington Double Star catalogue lists only the wide pair. Gaia DR4 does not list it as double-lined and gives it a dark probability of 0.06, so Gaia already doubted the brown dwarf. It has no Gaia exoplanet candidate number. No paper reporting two stars was found, but SIMBAD was unavailable, so this search is incomplete.
 
 The separations are in `survey/s1012_separations.csv`.
+
+# Periods from the spectra alone
+
+Written on 29 December 2026, before this method was run on the 1,100 candidates, except for S1012, which was used to develop it.
+
+The flags use the astrometric orbit. This test does not. `gaia_wobble/rvs_period.py` fits every trial period from 25 to 2,000 days to the line separations in the RVS spectra. The astrometric period is only compared with the answer.
+
+- **Gain** is the chi-squared improvement of the best orbit over a constant line separation.
+- **Margin** is the chi-squared difference between the best period and the next separate one.
+- A **match** means that the best frequency is within 1/T of the astrometric frequency, where T is the time span of the spectra. The chance of a random match is given for each star, and is about 2 to 4%.
+
+On the stars of the third test, which are development data here, the period matches for 56 of 79 binaries (2 expected by chance) and 1 of 82 other stars (2 expected). With a gain and a margin of at least 10, it matches for 39 of 39 binaries, and no other star reaches that level.
+
+## Rules for the 1,100 candidates
+
+- **Passes** if at least half of the 140 flagged stars other than S1012 match, and at least 90% of all stars with a gain and margin of at least 10 match.
+- A star is **period-confirmed** if it matches with a gain and margin of at least 10. This applies to stars that are not flagged too.
+- For stars with a dark probability of at least 0.9, the number of matches is compared with the number expected by chance.
+- Strong periods that differ from the astrometric period are listed. They could be close pairs in triple systems.

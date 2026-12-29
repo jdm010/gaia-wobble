@@ -9,6 +9,7 @@ from unittest import mock
 import numpy as np
 
 from gaia_wobble import rvs_feasibility as rf
+from gaia_wobble import rvs_period as rp
 from gaia_wobble import rvs_search as rs
 
 
@@ -43,6 +44,23 @@ class RvsSearch(unittest.TestCase):
             self.assertEqual(rs.decide(star, 6, t, data, data, None), (50, 0))
             self.assertEqual(rs.decide(star, 6, t, data + 1, data, None), (60, 9))
             self.assertEqual(rs.decide(star, 6, t[:7], data[:7], data, None), (0, 0))
+
+    def test_period_is_found_without_the_astrometric_orbit(self):
+        rng = np.random.default_rng(4)
+        t = np.sort(rng.uniform(-900, 900, 30))
+        true = np.abs(rf.separation(t, (120.0, 0.2, 10.0, 70.0, 40.0), 1.2))
+        curves = (rp.SEPS[None] - true[:, None]) ** 2 / 9
+        freqs, best = rp.scan(t, curves)
+        self.assertAlmostEqual(1 / freqs[np.argmin(best)], 120, delta=3)
+
+    def test_separation_curves_find_two_stars(self):
+        profile = self.spec.profile("T03500_p00", rf.SIGMA_LSF)
+        one = self.spec.sample(profile, np.array([0.0]))[0]
+        pair = self.spec.sample(profile, np.array([-20.0, 20.0])).mean(axis=0)
+        curves = rp.separation_curves(np.array([one, pair]), np.ones(2) * 1e4, one)
+        found = rp.SEPS[curves.argmin(axis=1)]
+        self.assertLess(found[0], 5)
+        self.assertAlmostEqual(found[1], 40, delta=4)
 
     def test_reduce_drops_empty_transits_and_masks_spikes(self):
         flux, error = self.spectra(0)
