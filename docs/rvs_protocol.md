@@ -333,3 +333,22 @@ S661 is one of the three flagged stars in the most planet-like group. The search
 With these, 10 of the 1,100 stars are published as double-lined, and the search flags 6. This is not a clean recovery rate, because the third test had already used most APOGEE and GALAH binaries, and they were left out of the search. S1012 is in none of these lists.
 
 Some flagged stars have a known neighbour within an arcsecond in the Washington Double Star catalogue (S186, S617 and S732). Light from a neighbour could affect their spectra, so they need separate checks.
+
+# S1012 is a twin binary
+
+Written on 30 December 2026, after the archive check. This is a detailed study of one star, not a registered test.
+
+S1012 is Gaia DR4 6647631019317444480, also called NLTT 45832, GJ 700 B and HD 164427 B. If its companion were dark, the Gaia orbit would give a brown dwarf of 17.6 Jupiter masses. The spectra show two stars of similar brightness.
+
+- **FEROS, 9 June 2004.** Two-star fits with nine single M dwarfs as templates, in six wavelength ranges, give a separation of 18.7 ± 0.2 km/s in all three exposures. The second star reduces the residuals by about 40%. The same fit to five single M dwarfs reduces them by 0 to 2%.
+- **X-shooter, 16 October 2013.** The separation is 34.9 ± 1.1 km/s.
+- **Gaia RVS.** A fit to each of 23 spectra gives separations from about 0 to 57 km/s. Values below about 12 km/s are blended and uncertain.
+- **Period.** A search from 20 to 400 days that uses only the RVS separations finds 45.46 ± 0.03 days. The astrometric period is 45.51 ± 0.09 days. The next separate period, 28.6 days, fits much worse (chi-squared of 56 against 26 on the search grid, and 8 after refinement).
+- **Prediction.** The RVS orbit alone predicts 16 (7 to 27) km/s for the FEROS night and 33 (29 to 37) km/s for the X-shooter night. Both measurements agree.
+- **Masses.** The fit to all data has a relative velocity amplitude of 47.8 km/s and an eccentricity of 0.37, which gives a total mass times sin³i of 0.41 solar masses. Two stars of 0.4 solar masses, as expected from the colour, need an inclination of about 53°. The astrometric value is 45 ± 12°.
+
+S1012 lies 29″ from HD 164427, a G-type star with the same parallax and proper motion. The mean velocity of S1012 is about 6.3 km/s, assuming equal masses. The Multiple Star Catalog gives 5.9 km/s for HD 164427. That star has a known companion with a period of 108.5 days, so the system appears to be **quadruple**, with two close pairs.
+
+**Is it new?** The Multiple Star Catalog lists S1012 as a single companion. The Washington Double Star catalogue lists only the wide pair. Gaia DR4 does not list it as double-lined and gives it a dark probability of 0.06, so Gaia already doubted the brown dwarf. It has no Gaia exoplanet candidate number. No paper reporting two stars was found, but SIMBAD was unavailable, so this search is incomplete.
+
+The separations are in `survey/s1012_separations.csv`.
