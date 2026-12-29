@@ -230,3 +230,5 @@ The sample starts from the 3,987 stars in Gaia's strict sample with a dark-compa
 - The same counts for stars with a dark-companion probability of at least 0.5 and a mass below 13 Jupiter masses, which are the most planet-like candidates.
 - A flagged star is a *candidate twin binary*. It needs a high-resolution spectrum to confirm it.
 - A star that is not flagged is not a confirmed planet host. The injected binaries give the chance of a miss for each star.
+
+**Correction before scoring, 29 December 2026.** The first run stopped before scoring any star, because the sample file had no transit times. They were added from Gaia's transit table. The stars, orbits, code and rules did not change. A trial of the first 12 stars then checked that the search runs, and its scores were not looked at.
