@@ -232,3 +232,9 @@ The sample starts from the 3,987 stars in Gaia's strict sample with a dark-compa
 - A star that is not flagged is not a confirmed planet host. The injected binaries give the chance of a miss for each star.
 
 **Correction before scoring, 29 December 2026.** The first run stopped before scoring any star, because the sample file had no transit times. They were added from Gaia's transit table. The stars, orbits, code and rules did not change. A trial of the first 12 stars then checked that the search runs, and its scores were not looked at.
+
+**Additions during scoring, 29 December 2026.** An outside review suggested these changes. They were written while the search was running, before any score was looked at. The method and the flags do not change.
+
+- **Second decoy.** A shift near half a period can reproduce the separations of a near-circular orbit, so some decoys resemble the real orbit. The squared separations of the decoy and the real orbit have a correlation above 0.5 for 51 of the 1,100 stars. After the search, each star will also be scored with its orbit moved by exactly a quarter of a period, which leaves 5 such stars. Both decoy counts will be reported. The limit of a quarter applies to the second decoy, and the result under the original decoy will be stated beside it.
+- **Colour.** Flags and decoy flags will be reported separately for stars with BP−RP above and below 1.5. The third test had only 7 single stars redder than 1.5, and this search has many more.
+- **Gaia's own double-line results.** Flags will be compared with Gaia's Line Integral Analysis orbits (`rvs_two_body_orbit`) and its double-lined fraction. These list 8 of the 1,100 stars. In the third test they list 26 of the 79 binaries, and this method flagged 68.
