@@ -60,13 +60,17 @@ def main():
         "blue": [k for k in hidden if colour[k] <= RED],
         "red": [k for k in hidden if colour[k] > RED],
     }
+    samples = table("gaia_samples")
+    for name, column in (("Gold", "gold_sample"), ("metals", "metallicity_used")):
+        groups[name] = [k for k in hidden if samples[k][column] == "true"]
+        groups["not " + name] = [k for k in hidden if samples[k][column] == "false"]
     for name, (rate, found) in searches.items():
         for group, labels in groups.items():
             hits = sorted(found & set(labels))
             rates = [rate[k] for k in labels]
             best, low, high = interval(len(hits), rates)
             print(
-                f"{name:18} {group:5} {len(labels):4} stars, recovery {np.mean(rates):.0%}, "
+                f"{name:18} {group:10} {len(labels):4} stars, recovery {np.mean(rates):.0%}, "
                 f"fraction {best:.1%} ({low:.1%} to {high:.1%}) {' '.join(hits)}"
             )
 

@@ -504,3 +504,27 @@ Run once on 30 December 2026 with the code in commit `e567933`. **The network fa
 - A larger network or more training data might do better. This test does not rule that out.
 
 Scores are in `survey/rvs_net_trusted.csv` and `survey/rvs_net_known.csv`. The trained weights are not stored.
+
+# Where the trusted binaries are
+
+Written on 30 December 2026, after all results above were known. This is an exploratory result, not a registered test.
+
+The Gaia team selected a Gold sample of 1,800 companions ([arXiv:2612.06171](https://arxiv.org/abs/2612.06171)). It calls the 566 with a mass below 13 Jupiter masses as good as confirmed, because the twin-binary scenario can essentially be ruled out. That judgement rests on the brightness of the star for its colour and metallicity. The spectra give a separate check. `python -m gaia_wobble.rvs_fraction` gives the table, and the flags are in `survey/gaia_samples.csv`.
+
+| Trusted candidates below 20 Jupiter masses | Stars | Confirmed | Twin fraction | 95% range |
+|---|---:|---:|---:|---:|
+| Gold sample | 500 | 0 | 0% | 0 to 0.7% |
+| Not in the Gold sample | 95 | 3 | 4.1% | 1.2 to 11% |
+| Metallicity used in the Gaia rating | 573 | 0 | 0% | 0 to 0.6% |
+| Metallicity not used | 22 | 3 | 26% | 8 to 61% |
+
+- **The Gold sample holds up.** 454 of the 566 companions below 13 Jupiter masses were searched, and none is a confirmed twin (95% limit 0.8%). S720 is a Gold star that the orbit search flags, but its spectra do not support a binary.
+- **All three trusted binaries were rated without a metallicity.** The chance of this if metallicity did not matter is about 4 in 100,000 (Fisher exact test). The test was chosen after seeing the result, so this number is too optimistic.
+- **A likely reason.** Metal-poor stars are fainter at a given colour. A metal-poor pair can therefore look like one normal star. Gaia gives a low metallicity for S489 (−0.94) and S725 (−0.60), but these values did not pass its quality limits.
+- The group of 22 is small. Most of its stars are red, but no binary was found among the 91 red stars that were rated with a metallicity.
+
+## Search for earlier reports
+
+SIMBAD was available again on 30 December 2026. It lists 24 papers for S489 (Ross 445), 7 for S725 (PM J02570-1627) and 2 for S229 (UCAC4 691-064099). None of the titles reports a binary, and the full papers were not all read. The ESO, Keck HIRES, CADC, GALAH and LAMOST archives hold no spectrum of them. RAVE and VizieR were not available. The binaries therefore still rest on Gaia spectra alone.
+
+Zhang ([arXiv:2612.45131](https://arxiv.org/abs/2612.45131)) already uses line shifts and line widths from Gaia epoch spectra of 21,554 stars to separate planets from twins. That paper does not name these three stars.
