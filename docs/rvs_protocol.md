@@ -371,3 +371,30 @@ On the stars of the third test, which are development data here, the period matc
 - A star is **period-confirmed** if it matches with a gain and margin of at least 10. This applies to stars that are not flagged too.
 - For stars with a dark probability of at least 0.9, the number of matches is compared with the number expected by chance.
 - Strong periods that differ from the astrometric period are listed. They could be close pairs in triple systems.
+
+## Result
+
+Run once on 30 December 2026 with the code in commit `17596f7`. **The test passed.**
+
+| Criterion | Required | Result |
+|---|---:|---:|
+| Flagged stars with a matching period, without S1012 | at least 70 of 140 | 92 of 140 (3.8 expected by chance) |
+| Strong periods that match | at least 90% | 63 of 68 (93%) |
+
+With S1012, **64 stars are period-confirmed**. Five of them were not flagged (S20, S213, S489, S575, S1069).
+
+**Check made after the test.** One star that moves could imitate a changing separation. For all 64 stars, two stars on an orbit fit better than one star with a free velocity in every spectrum, and better than one star with constant broad lines.
+
+**Candidates that Gaia rates as dark.** Three of the 64 have a Gaia dark probability above 0.95 and are in Gaia's exoplanet candidate list:
+
+| Star | Gaia DR4 source | Name | Dark probability | Mass if dark (Jupiter) | Gaia period | RVS period |
+|---|---|---|---:|---:|---:|---:|
+| S229 | 2130996264984634752 | Gaia-ASOI-00376 | 0.956 | 6.2 | 403.6 | 408.4 |
+| S725 | 5153523497465264000 | Gaia-ASOI-00723 | 0.982 | 13.5 | 267.0 | 267.8 |
+| S489 | 3768608303572724096 | Gaia-ASOI-00798 | 0.960 | 18.3 | 90.1 | 90.3 |
+
+In S229 and S725 the separations also follow the size and phase that the Gaia orbit predicts, and the midpoint of the two stars stays still. In S489 the period agrees but the separations do not follow the catalogue orbit, so its other orbital elements may be wrong. The brightness test does not find these binaries. None of the three has been observed at high resolution as far as is known, but SIMBAD could not be searched.
+
+**Stars that Gaia rates as dark and that are not flagged.** Of 592 stars with a dark probability of at least 0.9, 12 match and 14.1 are expected by chance. The spectra show no sign of a hidden group of twin binaries there.
+
+**Strong periods that differ.** S87 is near twice the astrometric period and S436 near one third. S14 (222 days), S64 (244 days) and S314 (25.6 days, at the edge of the search) have no simple ratio. These have not been explained. S64 and S14 show large velocity changes of a single set of lines, so they may not be twins.
