@@ -3,17 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Gaia Wobble: planets and binaries in Gaia DR4 orbits</title>
+    <title>Gaia Wobble: planet candidates that are two stars</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <a class="skip-link" href="#results">Skip to results</a>
+    <a class="skip-link" href="#stars">Skip to results</a>
     <header class="site-header" id="top">
       <div class="container header-inner">
         <a class="brand" href="#top">Gaia Wobble</a>
         <nav class="site-nav" aria-label="Page sections">
-          <a href="#results">Results</a>
-          <a href="#example">Example</a>
+          <a href="#stars">Real stars</a>
+          <a href="#count">How many</a>
+          <a href="#results">Simulation</a>
           <a href="#hd81040">HD 81040</a>
           <a href="#experiments">Experiments</a>
           <a href="#tools">Tools</a>
@@ -24,20 +25,106 @@
 
     <main class="container">
       <section class="intro" aria-labelledby="pageTitle">
-        <h1 id="pageTitle">Separating planets from binary stars in Gaia orbits</h1>
+        <h1 id="pageTitle">Some of Gaia’s planet candidates are two stars</h1>
         <p class="lead">
-          A dark planet and an equal-mass binary can trace the same path on the sky. In simulations
-          on real Gaia DR4 schedules, velocity raises detection from 28.5% to 88.5% but cannot
-          separate planets from binaries (AUC 0.500). Spectral line width separates them (AUC
-          0.985).
+          The Gaia space telescope finds planets by the small wobble they cause in a star’s
+          position. Two nearly equal stars in orbit can cause the same wobble. Gaia also records
+          spectra, and in those the lines of two stars move apart and back together. This project
+          searched 1,100 candidates for that sign.
         </p>
-        <p class="scope-note">
-          All classifier results use simulated signals on real Gaia DR4 observing schedules. The HD
-          81040 section fits real measurements.
+      </section>
+
+      <section id="stars" class="section" aria-labelledby="starsTitle">
+        <h2 id="starsTitle">Four candidates that split in two</h2>
+        <p class="section-lead">
+          If its companion were dark, each star below would have a giant planet or a brown dwarf.
+          The spectra show two stars instead. The line profiles are averages of real Gaia DR4
+          spectra at each phase of the orbit. The two curves are the orbit fitted to the same
+          spectra.
+        </p>
+        <div id="starsMount"></div>
+        <p class="caption">
+          Profiles are smoothed over about a tenth of an orbit. Sizes in the orbit view are not to
+          scale. Small ripples away from the curves are noise. The spectra cannot tell which of two
+          equal stars is which.
+        </p>
+      </section>
+
+      <section id="count" class="section" aria-labelledby="countTitle">
+        <h2 id="countTitle">How many trusted candidates are really two stars?</h2>
+        <p class="section-lead">
+          About 0.7% of the 595 candidates that Gaia rates at least 90% likely to have a dark
+          companion. That is about 4 stars, and 3 are identified here.
+        </p>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Trusted candidates</th>
+                <th scope="col" class="num">Stars</th>
+                <th scope="col" class="num">Confirmed as two stars</th>
+                <th scope="col" class="num">Share the search can find</th>
+                <th scope="col" class="num">Estimated fraction (95% range)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">All</th>
+                <td class="num">595</td>
+                <td class="num">3</td>
+                <td class="num">72%</td>
+                <td class="num">0.7% (0.2 to 1.9%)</td>
+              </tr>
+              <tr>
+                <th scope="row">Bluer stars (BP−RP up to 1.5)</th>
+                <td class="num">486</td>
+                <td class="num">0</td>
+                <td class="num">76%</td>
+                <td class="num">0% (0 to 0.7%)</td>
+              </tr>
+              <tr>
+                <th scope="row">Redder stars (BP−RP above 1.5)</th>
+                <td class="num">109</td>
+                <td class="num">3</td>
+                <td class="num">53%</td>
+                <td class="num">5.2% (1.5 to 14%)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          On 161 stars with published answers, the search flagged 68 of 79 binaries and none of the
+          82 others. Among all 1,100 candidates, including the ones Gaia already doubts, 64 are
+          confirmed as two stars by a period found in the spectra alone.
+        </p>
+        <h3>Can a neural network do better?</h3>
+        <p>
+          Not here. A network trained on real Gaia spectra found 56% of the twin binaries hidden in
+          the spectra of trusted candidates. The search, which fits a physical model of two moving
+          stars, found 73% of the same cases at the same 1% false-alarm rate. Using both together
+          gave 72%. The rules were written down before the test, and it was run once.
+        </p>
+        <h3>Limits</h3>
+        <p>
+          These numbers cover bright stars (G<sub>RVS</sub> up to 12), periods of 30 to 2,000 days
+          and pairs of nearly equal stars. A star that is not flagged is not a confirmed planet
+          host. The way the two searches are combined was chosen after the results were known.
+          Several of the 64 were already published as binaries. No high-resolution spectrum has yet
+          been checked for the three trusted ones, and the search for earlier reports of them is
+          incomplete. The
+          <a href="https://github.com/jdm010/gaia-wobble/blob/main/docs/rvs_protocol.md"
+            >full record</a
+          >
+          lists every test, including the ones that failed.
         </p>
       </section>
 
       <div id="fusionView">
+        <p class="scope-note">
+          The next two sections use simulated signals on real Gaia DR4 observing schedules. They
+          show which observations can separate a planet from a binary with the same motion on the
+          sky. The HD 81040 section fits real measurements.
+        </p>
         <section id="results" class="section" aria-labelledby="fusionH1">
           <div id="fusionResultsMount"></div>
         </section>
@@ -458,7 +545,7 @@
       <section id="method" class="section section--prose" aria-labelledby="methodTitle">
         <h2 id="methodTitle">Method and limitations</h2>
 
-        <h3>Limitations</h3>
+        <h3>Limitations of the simulation</h3>
         <ul class="plain-list">
           <li>
             The classifier was trained and tested on simulated signals only. These numbers do not
@@ -555,5 +642,7 @@
     <script src="fusion_data.js"></script>
     <script src="joint_data.js"></script>
     <script src="fusion.js"></script>
+    <script src="rvs_data.js"></script>
+    <script src="rvs.js"></script>
   </body>
 </html>

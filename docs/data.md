@@ -9,8 +9,15 @@ All files are in `survey/`. Files not listed here are results written by the cod
 | `targets.csv`, `published.csv` | Gaia DR4 orbital solutions |
 | `hd81040_photometry.csv` | Gaia DR4 epoch photometry for HD 81040, as downloaded (not used in the fit) |
 | `hd81040_rv.csv` | Radial velocities of HD 81040 from the DACE archive |
+| `planet_candidates.json` | Gaia DR4 orbits, masses and transit times for the 1,100 candidates |
+| `survey_binaries.json`, `known_outcomes.json`, `geodes_cool.json` | Gaia DR4 data for stars with published answers. `rvs_protocol.md` gives the papers |
+| `rvs_controls.csv` | Quiet Gaia DR4 stars used as controls |
 
 The Gaia files come from the [ESA Gaia archive](https://gea.esac.esa.int/archive/). `gaia_wobble/hd81040.py` and `gaia_wobble/catalogue.py` contain the download URLs and queries. The archive queries use `TOP` without a sort order, so a new query can return different stars. The target lists are stored here for that reason.
+
+## Gaia spectra
+
+`gaia_wobble.rvs_fetch` downloads the RVS epoch spectra from the ESA Gaia archive to `data/rvs/`, which is not in the repository. `web/rvs_data.js` holds the averaged line profiles of the four stars on the results page.
 
 ## HD 81040 radial velocities
 

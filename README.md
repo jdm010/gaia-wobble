@@ -1,12 +1,28 @@
 # Gaia Wobble
 
-A star with a companion moves in a small orbit, and the Gaia space telescope can measure that motion. A dark planet and a pair of nearly equal stars can produce the same motion on the sky. This project measures which extra observations separate the two cases. It simulates both systems on real Gaia DR4 observing schedules and trains a small transformer to classify them.
+The Gaia space telescope finds planets by the small wobble they cause in a star's position. Two nearly equal stars in orbit can cause the same wobble. This project uses Gaia's public DR4 spectra to find planet candidates that are really two stars.
 
 [Live results page](https://jdm010.github.io/gaia-wobble/)
 
-![Gaia Wobble results page showing the title, summary and sensor comparison table with detection rates and planet vs binary AUC for six measurement sets](docs/images/sensors.png)
+![Results page showing a star's orbit, its spectral line split into two peaks, and the line over the whole orbit](docs/images/stars.png)
 
-## Results
+## Results on real stars
+
+The search covers 1,100 planet and brown dwarf candidates with a mass below 20 Jupiter masses.
+
+- **Known answers.** On 161 stars with published answers, the search flags 68 of 79 binaries and none of the 82 others.
+- **Two stars confirmed.** For 64 candidates, a period found in the spectra alone matches the Gaia orbit. Gaia already doubts most of them, and several were already published as binaries.
+- **Trusted candidates.** Three of the 64 are candidates that Gaia rates as at least 95% likely to have a dark companion: Gaia-ASOI-00376, Gaia-ASOI-00723 and Gaia-ASOI-00798.
+- **How common they are.** About 0.7% of the 595 candidates that Gaia rates at 90% or more are twin binaries (95% range 0.2 to 1.9%).
+- **A neural network did not help.** A network trained on real spectra found 56% of the twin binaries hidden in the spectra of trusted candidates. The model-fitting search found 73% of the same cases, at the same 1% false-alarm rate. Using both together gave 72%, so the results above use the search alone.
+
+These results cover stars up to G_RVS 12, periods of 30 to 2,000 days and nearly equal stars. A star that is not flagged is not a confirmed planet host. The search for earlier reports of the three trusted binaries is incomplete, and none has been checked with a high-resolution spectrum. [docs/rvs_protocol.md](docs/rvs_protocol.md) records every test, including the ones that failed.
+
+## Results in simulation
+
+Before the search on real stars, this project measured which observations separate a planet from a binary with the same motion on the sky. It simulates both on real Gaia schedules and trains a small transformer to classify them.
+
+![Sensor comparison table with detection rates and planet vs binary AUC for six measurement sets](docs/images/sensors.png)
 
 The test set has 1,536 planets, 1,536 binaries and 1,536 single stars, simulated on eight Gaia schedules that were not used for training. "Planets found" counts planets whose companion was detected, whether or not the model called it a planet. "False alarms" counts single stars reported to have a companion. An AUC of 0.5 means the classifier is guessing.
 
@@ -29,7 +45,7 @@ With all four measurements and similar false-alarm rates, the transformer finds 
 
 The same orbital model was fitted to a real star with a known planet. Gaia positions alone predict a velocity amplitude of 148 m/s. Ground-based spectra give 168 m/s. The joint fit gives a companion mass of 7.6 Jupiter masses (68% interval 7.3 to 7.9), assuming that the companion emits no light and the star has 0.96 ± 0.04 solar masses.
 
-## Limitations
+## Limitations of the simulation
 
 - The classifier was trained and tested on simulated signals only. The results do not give a detection rate for real Gaia data.
 - Every simulated binary has two equal-mass stars and a light ratio tuned to match a planet. Real binaries are rarely this hard to identify.
@@ -65,6 +81,11 @@ python -m gaia_wobble.fusion --replay
 | `python -m gaia_wobble.fusion` | Trains the sensor networks again and replaces `models/fusion.pt` |
 | `python -m gaia_wobble.ablation` | Trains the MLP comparison |
 | `python -m gaia_wobble.joint` | Fits HD 81040 |
+| `python -m gaia_wobble.rvs_fetch planet_candidates` | Downloads the Gaia spectra to `data/rvs/` |
+| `python -m gaia_wobble.rvs_search survey planet_candidates` | Searches the 1,100 candidates |
+| `python -m gaia_wobble.rvs_fraction` | Estimates the fraction of twin binaries |
+| `python -m gaia_wobble.rvs_net trusted` | Trains and tests the network (about two hours) |
+| `python -m gaia_wobble.rvs_page` | Prepares the spectra shown on the page |
 | `python -m gaia_wobble.build_page` | Writes the page as one file, `dist/index.html` |
 
 ## Test

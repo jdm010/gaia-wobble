@@ -480,3 +480,27 @@ The combined score replaces the existing search only if all of these hold:
 - on the third-test stars it flags at least 68 of 79 binaries and at most 1 of 82 others.
 
 The existing search is given its better result of two: one threshold for all stars, or a threshold for each star. The network alone is reported in the same way. The test is run once. If it fails, the existing search stays.
+
+## Result
+
+Run once on 30 December 2026 with the code in commit `e567933`. **The network fails, and the existing search stays.** The test used 591 trusted stars, with 4,728 hidden twins and 4,728 single stars.
+
+| Hidden twins found at 1% false alarms | All | BP−RP up to 1.5 | BP−RP above 1.5 |
+|---|---:|---:|---:|
+| **Existing search** | **72.8%** | 75.2% | 62.0% |
+| Network | 55.9% | 58.6% | 43.2% |
+| Network and search combined | 71.7% | 74.0% | 61.1% |
+
+| Criterion | Required | Result | |
+|---|---|---:|---|
+| Combined score against the search | gain with a 95% range above zero | −1.1 points (−2.3 to +0.6) | Fail |
+| The same for BP−RP above 1.5 | no loss | −0.9 points | Fail |
+| Third-test binaries flagged | at least 68 of 79 | 68 | Pass |
+| Third-test others flagged | at most 1 of 82 | 1 | Pass |
+
+- One threshold for all stars was the better result for the existing search. With a threshold for each star it finds 68.8%.
+- The test also checks the recovery used for the corrected twin fraction. That was 71%, from model spectra. Twins made from the star's own spectrum give 73%.
+- On the third-test stars the network alone ranks binaries about as well as the search (AUC 0.985 and 0.976). This was not a registered comparison, and most of those binaries are easy.
+- A larger network or more training data might do better. This test does not rule that out.
+
+Scores are in `survey/rvs_net_trusted.csv` and `survey/rvs_net_known.csv`. The trained weights are not stored.

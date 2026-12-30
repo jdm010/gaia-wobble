@@ -1394,3 +1394,141 @@ input[type='checkbox'] {
 #transferView .table-scroll {
   margin-top: 12px;
 }
+
+/* Real stars */
+
+#count .table-scroll {
+  margin-bottom: 20px;
+}
+
+.star-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.star-picker button,
+.star-transport button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+.star-picker button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.star-note {
+  margin: 12px 0;
+  max-width: var(--measure);
+  color: var(--ink-2);
+}
+.star-panels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.star-panels figure {
+  margin: 0;
+}
+.star-panels figcaption {
+  font-size: 14px;
+  font-weight: 600;
+}
+.star-panels svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.star-panels path {
+  fill: none;
+}
+.star-panels .star-a {
+  fill: var(--binary);
+}
+.star-panels .star-b {
+  fill: var(--joint);
+}
+.star-panels .ring-a,
+.star-panels .mark-a {
+  stroke: var(--binary);
+  stroke-width: 1.5;
+}
+.star-panels .ring-b,
+.star-panels .mark-b {
+  stroke: var(--joint);
+  stroke-width: 1.5;
+}
+.star-panels .mark-a,
+.star-panels .mark-b {
+  stroke-dasharray: 3 4;
+}
+.star-panels .measured {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.star-panels .now {
+  stroke: var(--planet);
+  stroke-width: 1.5;
+}
+.star-panels .cross,
+.star-panels .zero,
+.star-axis path {
+  stroke: var(--muted);
+}
+.star-axis text {
+  fill: var(--muted);
+  font-size: 12px;
+  text-anchor: middle;
+}
+.star-panels .cells {
+  fill: var(--ink);
+  shape-rendering: crispEdges;
+}
+.star-transport {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0;
+}
+.star-transport button {
+  min-width: 68px;
+}
+.star-transport input {
+  flex: 1;
+  min-width: 0;
+}
+.star-transport output {
+  min-width: 215px;
+  font-size: 14px;
+}
+.star-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 18px 0 12px;
+}
+.star-facts dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.star-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .star-panels {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 360px;
+  }
+  .star-transport {
+    flex-wrap: wrap;
+  }
+  .star-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
