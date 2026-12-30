@@ -418,6 +418,8 @@ The same test was run on the orbits of the 79 binaries of the third test, with t
 
 ## Result
 
+**The estimate in this section has been replaced.** See the correction below.
+
 Run once on 30 December 2026 with the code in commit `32d0c06`. The search recovers 769 of 2,380 hidden twins.
 
 | Trusted candidates | Stars | Found | Recovery | Twin fraction | 95% range |
@@ -435,3 +437,23 @@ Run once on 30 December 2026 with the code in commit `32d0c06`. The search recov
 - Blue and red stars differ. Adding the two groups separately gives about 16 twins instead of 9, within the range above.
 - In the check on known binaries the recovery was slightly underestimated (33.8 against 39). If the same holds here, the true fraction is slightly lower.
 - Only near-equal twins are counted. Other false positives, such as blends with a third star, are not.
+
+## Correction: use both searches
+
+Written on 30 December 2026, after the result above was known. An outside review pointed out that the search for a period from the spectra alone is less sensitive than the search on the Gaia orbit, which had already been run on the same 595 stars. The estimate above ignored it.
+
+The orbit search found 71% of the binaries injected for these stars. The same kind of injection predicted 71.0 flags for the 79 known binaries of the third test, and the real number was 68. `python -m gaia_wobble.rvs_fraction` gives the table:
+
+| Trusted candidates | Stars | Confirmed | Recovery | Twin fraction | 95% range |
+|---|---:|---:|---:|---:|---:|
+| **All** | 595 | 3 | 72% | **0.7%** | 0.2 to 1.9% |
+| BP−RP up to 1.5 | 486 | 0 | 76% | 0% | 0 to 0.7% |
+| BP−RP above 1.5 | 109 | 3 | 53% | 5.2% | 1.5 to 14% |
+
+**About 0.7% of these trusted candidates are twin binaries, which is about 4 of 595 (1 to 11).** This replaces the earlier 1.6%. The two ranges overlap.
+
+- Recovery is the higher of the two rates for each star. The true rate for either search is at least that, so the fractions may be slightly high for this reason.
+- The two rates come from different injections: model spectra for the orbit search and the star's own mean spectrum for the period search.
+- S720 is flagged by the orbit search only. Its spectra do not show the Gaia period, and its score is low (13.8, or 6.9 without its best transit). It is not counted. Counting it would give 0.9% (0.3 to 2.2%).
+- This choice of method was made after seeing the results. It was not registered in advance.
+- The other limits above still apply.
