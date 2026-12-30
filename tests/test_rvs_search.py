@@ -8,6 +8,7 @@ from unittest import mock
 
 import numpy as np
 
+from gaia_wobble import rvs_completeness as rc
 from gaia_wobble import rvs_feasibility as rf
 from gaia_wobble import rvs_period as rp
 from gaia_wobble import rvs_search as rs
@@ -61,6 +62,23 @@ class RvsSearch(unittest.TestCase):
         found = rp.SEPS[curves.argmin(axis=1)]
         self.assertLess(found[0], 5)
         self.assertAlmostEqual(found[1], 40, delta=4)
+
+    def test_twin_mass_ratio_gives_the_observed_photocentre(self):
+        for m1, m2 in ((0.55, 6.0), (1.0, 13.0), (0.3, 20.0)):
+            q = rc.twin_mass_ratio(m1, m2)
+            dark = m2 * rc.JUPITER
+            size = dark / (m1 + dark) * ((m1 + dark) / (2 * m1)) ** (1 / 3)
+            self.assertAlmostEqual(q / (1 + q) - q**4 / (1 + q**4), size, delta=2e-4)
+            self.assertGreater(q, 0.9)
+
+    def test_split_keeps_the_noise_and_moves_the_lines(self):
+        profile = self.spec.profile("T03500_p00", rf.SIGMA_LSF)
+        one = self.spec.sample(profile, np.zeros(3))
+        same = rc.split(one, np.ones(3), np.zeros(3), 1.0)
+        np.testing.assert_allclose(same, one, atol=1e-9)
+        wide = rc.split(one, np.ones(3), np.array([0.0, 0.0, 40.0]), 1.0)
+        pair = self.spec.sample(profile, np.array([-20.0, 20.0])).mean(axis=0)
+        self.assertLess(np.abs(wide[2] - pair)[60:-60].max(), 0.02)
 
     def test_reduce_drops_empty_transits_and_masks_spikes(self):
         flux, error = self.spectra(0)

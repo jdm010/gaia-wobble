@@ -398,3 +398,20 @@ In S229 and S725 the separations also follow the size and phase that the Gaia or
 **Stars that Gaia rates as dark and that are not flagged.** Of 592 stars with a dark probability of at least 0.9, 12 match and 14.1 are expected by chance. The spectra show no sign of a hidden group of twin binaries there.
 
 **Strong periods that differ.** S87 is near twice the astrometric period and S436 near one third. S14 (222 days), S64 (244 days) and S314 (25.6 days, at the edge of the search) have no simple ratio. These have not been explained. S64 and S14 show large velocity changes of a single set of lines, so they may not be twins.
+
+# How many trusted candidates are twin binaries?
+
+Written on 30 December 2026, before the hidden-twin test was run on these stars. The three binaries found among them were already known.
+
+**Correction.** The entry above said that the orbital elements of S489 may be wrong. A full fit to its spectra gives an eccentricity of 0.21 ± 0.03, against 0.49 ± 0.30 from Gaia, and a similar time of periastron. The two orbits agree within the Gaia errors. The fits for S229 and S725 also agree with Gaia.
+
+## Method
+
+- **Sample.** The 595 of the 1,100 stars with a Gaia dark probability of at least 0.9.
+- **Found.** Period-confirmed stars: a matching period with a gain and margin of at least 10. There are 3 (S229, S489 and S725).
+- **Missed.** `gaia_wobble/rvs_completeness.py` hides 4 twin binaries in the real spectra of each star. The orbit is drawn from the Gaia errors. The mass ratio is the near-equal one that gives the same photocentre orbit (0.97 to 1.0). The same search then looks for them.
+- **Answer.** The fraction of twins is the number found divided by the sum of the recovery rates. The 95% range uses a binomial likelihood and a Jeffreys prior. The result will also be given for BP−RP up to 1.5 and above 1.5.
+
+## Check of the method
+
+The same test was run on the orbits of the 79 binaries of the third test, with twins hidden in control stars. It predicts 33.8 ± 3.0 recoveries. The real number is 39. A first version that used model spectra predicted only 19.5, because its lines were less sharp than real ones. The present version uses the star's own mean spectrum.

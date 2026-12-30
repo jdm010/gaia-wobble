@@ -84,11 +84,8 @@ def scan(t, curves):
     return freqs, best
 
 
-def find_period(star):
-    bank = rs.bank_for(rs.setup()["spec"], star["bp_rp"])
-    ids, data, w = rs.load_star(rs.SPECTRA / f"{star['source_id']}.zip", bank)
-    t = np.array([rs.visit(i)[0] for i in ids])
-    curves = separation_curves(data, w, make_template(star))
+def judge(star, t, curves):
+    """Best period, and whether it agrees with the astrometric one."""
     freqs, best = scan(t, curves)
     k = int(np.argmin(best))
     steady = curves.sum(axis=0).min()  # the same separation, or line width, on every date
@@ -104,6 +101,13 @@ def find_period(star):
         chance=round(float(near.mean()), 3),
         match=bool(near[k]),
     )
+
+
+def find_period(star):
+    bank = rs.bank_for(rs.setup()["spec"], star["bp_rp"])
+    ids, data, w = rs.load_star(rs.SPECTRA / f"{star['source_id']}.zip", bank)
+    t = np.array([rs.visit(i)[0] for i in ids])
+    return judge(star, t, separation_curves(data, w, make_template(star)))
 
 
 def main():
