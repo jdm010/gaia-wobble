@@ -457,3 +457,26 @@ The orbit search found 71% of the binaries injected for these stars. The same ki
 - S720 is flagged by the orbit search only. Its spectra do not show the Gaia period, and its score is low (13.8, or 6.9 without its best transit). It is not counted. Counting it would give 0.9% (0.3 to 2.2%).
 - This choice of method was made after seeing the results. It was not registered in advance.
 - The other limits above still apply.
+
+# A trained network on real spectra
+
+Written on 30 December 2026, before the network was run on any trusted candidate or on the stars of the third test. It was developed on control stars only.
+
+## Method
+
+- **Input.** The residual line profile of each transit is placed in an image by the separation that the Gaia orbit predicts. A twin binary draws a cross in this image. The network scores 24 images, one for each orbit drawn from the Gaia errors.
+- **Training.** Real spectra of single stars, with twins hidden in half of the cases. Each trusted star is tested by networks that were not trained on it (five folds). S229, S489, S725 and S720 are left out.
+- **Combined score.** A logistic regression joins the network with the score of the existing orbit search. It is fitted on training stars that the network has not seen.
+- **Test.** Both methods score the same cases: 8 hidden twins and 8 single stars for each trusted star. Recovery is compared at a 1% false-alarm rate.
+
+In development, 115 control stars were used for training and 57 for testing. At 1% false alarms the network found 59% and the existing search 67%. A combined score gave no clear gain (+2 points, 95% range −4 to +8). The final test has about four times as many training stars.
+
+## Pass criteria
+
+The combined score replaces the existing search only if all of these hold:
+
+- it finds more hidden twins than the existing search, and the 95% range of the difference is above zero (bootstrap over stars),
+- it does not find fewer among stars with BP−RP above 1.5,
+- on the third-test stars it flags at least 68 of 79 binaries and at most 1 of 82 others.
+
+The existing search is given its better result of two: one threshold for all stars, or a threshold for each star. The network alone is reported in the same way. The test is run once. If it fails, the existing search stays.
