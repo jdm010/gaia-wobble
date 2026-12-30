@@ -1532,3 +1532,7 @@ input[type='checkbox'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+#fusionView > .scope-note {
+  margin-top: 24px;
+}
