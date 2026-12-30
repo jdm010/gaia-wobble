@@ -415,3 +415,23 @@ Written on 30 December 2026, before the hidden-twin test was run on these stars.
 ## Check of the method
 
 The same test was run on the orbits of the 79 binaries of the third test, with twins hidden in control stars. It predicts 33.8 ± 3.0 recoveries. The real number is 39. A first version that used model spectra predicted only 19.5, because its lines were less sharp than real ones. The present version uses the star's own mean spectrum.
+
+## Result
+
+Run once on 30 December 2026 with the code in commit `32d0c06`. The search recovers 769 of 2,380 hidden twins.
+
+| Trusted candidates | Stars | Found | Recovery | Twin fraction | 95% range |
+|---|---:|---:|---:|---:|---:|
+| **All** | 595 | 3 | 32% | **1.6%** | 0.4 to 4.2% |
+| BP−RP up to 1.5 | 486 | 0 | 35% | 0% | 0 to 1.5% |
+| BP−RP above 1.5 | 109 | 3 | 19% | 15% | 4 to 40% |
+
+**About 1.6% of these trusted candidates are twin binaries, which is about 9 of 595 (3 to 25).** Three are identified, so about 6 more may be hidden in the list. They seem to be concentrated among the redder stars, but that rests on three stars.
+
+## Limits
+
+- The result applies to stars inside the limits of this search: G_RVS up to 12, periods of 30 to 2,000 days and masses below 20 Jupiter masses if dark. It does not cover the fainter candidates, which are the majority.
+- No hidden twin was recovered in 308 of the 595 stars, mostly because their orbits are slow or their spectra are noisy. The fraction assumes that twins are equally common in those stars.
+- Blue and red stars differ. Adding the two groups separately gives about 16 twins instead of 9, within the range above.
+- In the check on known binaries the recovery was slightly underestimated (33.8 against 39). If the same holds here, the true fraction is slightly lower.
+- Only near-equal twins are counted. Other false positives, such as blends with a third star, are not.
