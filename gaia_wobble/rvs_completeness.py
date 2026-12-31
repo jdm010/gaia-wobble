@@ -2,6 +2,7 @@
 
     python -m gaia_wobble.rvs_completeness trusted   # candidates that Gaia rates as dark
     python -m gaia_wobble.rvs_completeness check     # known binaries, hidden in control stars
+    python -m gaia_wobble.rvs_completeness orbit     # trusted candidates, search on the Gaia orbit
 
 docs/rvs_protocol.md gives the rules. An interrupted run can be started again.
 """
@@ -87,7 +88,39 @@ def trial(star, mode):
     return hits
 
 
+def orbit_trial(star, cut):
+    """Hidden twins flagged by the orbit search, without and with its leave-one-out rule."""
+    rng = np.random.default_rng([22, int(star["label"][1:])])
+    bank = rs.bank_for(rs.setup()["spec"], star["bp_rp"])
+    ids, data, w = rs.load_star(rs.SPECTRA / f"{star['source_id']}.zip", bank)
+    t = np.array([rs.visit(i)[0] for i in ids])
+    scores = [rs.decide(star, cut, t, hide(star, t, data, w, rng), w, bank) for _ in range(TRIALS)]
+    return [sum(s[k] > cut for s in scores) for k in (0, 1)]
+
+
+def orbit_main():
+    stars = json.loads((rf.ROOT / "survey/planet_candidates.json").read_text())
+    with (rf.ROOT / "survey/rvs_planet_candidates_survey.csv").open() as f:
+        cuts = {r["label"]: float(r["cut"]) for r in csv.DictReader(f)}
+    out = rf.ROOT / "survey/rvs_completeness_orbit.csv"
+    done = set()
+    if out.exists():
+        with out.open() as f:
+            done = {r["label"] for r in csv.DictReader(f)}
+    with out.open("a", newline="") as f:
+        writer = csv.writer(f)
+        if not done:
+            writer.writerow(["label", "source_id", "trials", "above_cut", "found"])
+        for s in stars:
+            if (s["p_dark"] or 0) >= TRUSTED and s["label"] not in done:
+                counts = orbit_trial(s, cuts[s["label"]])
+                writer.writerow([s["label"], s["source_id"], TRIALS, *counts])
+                f.flush()
+
+
 def main():
+    if sys.argv[1:] == ["orbit"]:
+        return orbit_main()
     if len(sys.argv) != 2 or sys.argv[1] not in ("trusted", "check"):
         raise SystemExit(__doc__)
     mode = sys.argv[1]

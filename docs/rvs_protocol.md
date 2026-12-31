@@ -528,3 +528,37 @@ The Gaia team selected a Gold sample of 1,800 companions ([arXiv:2612.06171](htt
 SIMBAD was available again on 30 December 2026. It lists 24 papers for S489 (Ross 445), 7 for S725 (PM J02570-1627) and 2 for S229 (UCAC4 691-064099). None of the titles reports a binary, and the full papers were not all read. The ESO, Keck HIRES, CADC, GALAH and LAMOST archives hold no spectrum of them. RAVE and VizieR were not available. The binaries therefore still rest on Gaia spectra alone.
 
 Zhang ([arXiv:2612.45131](https://arxiv.org/abs/2612.45131)) already uses line shifts and line widths from Gaia epoch spectra of 21,554 stars to separate planets from twins. That paper does not name these three stars.
+
+# Recovery measured again
+
+Written on 31 December 2026, after the results above were known. The 72% recovery behind the 0.7% fraction came from injections that left out the leave-one-out rule. `python -m gaia_wobble.rvs_completeness orbit` hides 4 twins in each trusted star's own spectra and applies the complete rule. The orbit search then finds 63%, against 74% without leave-one-out. `python -m gaia_wobble.rvs_fraction` gives the corrected table:
+
+| Trusted candidates | Stars | Confirmed | Recovery | Twin fraction | 95% range |
+|---|---:|---:|---:|---:|---:|
+| **All** | 595 | 3 | 64% | **0.8%** | 0.2 to 2.1% |
+| BP−RP up to 1.5 | 486 | 0 | 69% | 0% | 0 to 0.8% |
+| BP−RP above 1.5 | 109 | 3 | 44% | 6.3% | 1.8 to 16% |
+| Gold sample | 500 | 0 | 63% | 0% | 0 to 0.8% |
+| Not in the Gold sample | 95 | 3 | 69% | 4.6% | 1.3 to 12% |
+| Metallicity used in the Gaia rating | 573 | 0 | 66% | 0% | 0 to 0.7% |
+| Metallicity not used | 22 | 3 | 23% | 60% | 17 to 97% |
+
+These numbers replace the ones in the two sections above. The limit for the 454 Gold companions below 13 Jupiter masses becomes 0.9%. The last row changes most, because most of those 22 stars are faint. It rests on three stars in a group that was chosen after the result was known.
+
+# Test on stars rated without a metallicity
+
+Written on 31 December 2026, before the spectra of these stars were downloaded or scored.
+
+**Sample.** 36 trusted candidates below 20 Jupiter masses were rated without a metallicity and not searched. 31 of them meet the limits of the main search, apart from its brightness limit. Two have no RVS data and three have periods outside 30 to 2,000 days. The list is in `survey/faint_candidates.json`, which also holds 40 stars rated with a metallicity that are not used here.
+
+**Sensitivity.** `python -m gaia_wobble.rvs_faint controls` hides twins in control stars with noise added to match each candidate. If all 31 were twins, 2.5 would be found. Only S1136 (80%) and S1138 (68%) have a recovery above 23%.
+
+**Decision reversed.** The test was first dropped, because a twin fraction of 26% would give no detection about half of the time. The corrected recovery puts that fraction near 60%. No candidate had been scored at either point.
+
+**Rules.**
+
+- The main test uses S1136 and S1138 only. The search and thresholds are those in `survey/rvs_faint_controls.csv`, and each star is scored once.
+- **Supported** if at least one of the two is flagged. The chance is 69% for a twin fraction of 60%, 35% for 26%, and at most about 5% for 0.8%, including false alarms.
+- **Not supported** if neither is flagged. This does not rule the idea out, because it happens 31% of the time at a fraction of 60%.
+- The other 29 stars are also scored and published. Up to 0.6 false alarms are expected among them, so a flag there is not counted.
+- For a flagged star, the decoy orbit and the period from the spectra alone are reported.

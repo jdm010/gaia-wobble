@@ -41,7 +41,8 @@ def main():
     survey = table("rvs_planet_candidates_survey")
     period = table("rvs_period_candidates")
     alone = {k: int(r["found"]) / int(r["trials"]) for k, r in hidden.items()}
-    orbit = {k: float(survey[k]["power"]) for k in hidden}
+    twins = table("rvs_completeness_orbit")
+    orbit = {k: int(twins[k]["found"]) / int(twins[k]["trials"]) for k in hidden}
     confirmed = {
         k
         for k in hidden
