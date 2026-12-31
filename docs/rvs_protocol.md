@@ -536,11 +536,11 @@ Written on 31 December 2026, after the results above were known. The 72% recover
 | Trusted candidates | Stars | Confirmed | Recovery | Twin fraction | 95% range |
 |---|---:|---:|---:|---:|---:|
 | **All** | 595 | 3 | 64% | **0.8%** | 0.2 to 2.1% |
-| BP−RP up to 1.5 | 486 | 0 | 69% | 0% | 0 to 0.8% |
+| BP−RP up to 1.5 | 486 | 0 | 68% | 0% | 0 to 0.8% |
 | BP−RP above 1.5 | 109 | 3 | 44% | 6.3% | 1.8 to 16% |
 | Gold sample | 500 | 0 | 63% | 0% | 0 to 0.8% |
 | Not in the Gold sample | 95 | 3 | 69% | 4.6% | 1.3 to 12% |
-| Metallicity used in the Gaia rating | 573 | 0 | 66% | 0% | 0 to 0.7% |
+| Metallicity used in the Gaia rating | 573 | 0 | 65% | 0% | 0 to 0.7% |
 | Metallicity not used | 22 | 3 | 23% | 60% | 17 to 97% |
 
 These numbers replace the ones in the two sections above. The limit for the 454 Gold companions below 13 Jupiter masses becomes 0.9%. The last row changes most, because most of those 22 stars are faint. It rests on three stars in a group that was chosen after the result was known.
@@ -562,3 +562,11 @@ Written on 31 December 2026, before the spectra of these stars were downloaded o
 - **Not supported** if neither is flagged. This does not rule the idea out, because it happens 31% of the time at a fraction of 60%.
 - The other 29 stars are also scored and published. Up to 0.6 false alarms are expected among them, so a flag there is not counted.
 - For a flagged star, the decoy orbit and the period from the spectra alone are reported.
+
+## Result
+
+Run once on 31 December 2026 with the code in commit `17aeaec`. **The idea is not supported.** Neither S1136 nor S1138 is flagged. Both score 0.0, against thresholds of 6.85 and 6.57, and their spectra show no period that matches Gaia.
+
+None of the other 29 stars is flagged either, and there are no decoy flags. This adds little, because the search would find fewer than 1.1 twins among them if all were twins.
+
+All 53 searched stars without a metallicity together give 3 confirmed twins and a fraction of 40% (11% to 89%). This includes the 3 stars that suggested the idea, so it is too high if that was chance. Whether twins are common in this group remains open. Scores are in `survey/rvs_faint_targets.csv`.
