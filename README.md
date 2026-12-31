@@ -14,6 +14,7 @@ The search covers 1,100 planet and brown dwarf candidates with a mass below 20 J
 - **Two stars confirmed.** For 64 candidates, a period found in the spectra alone matches the Gaia orbit. Gaia already doubts most of them, and several were already published as binaries.
 - **Trusted candidates.** Three of the 64 are candidates that Gaia rates as at least 95% likely to have a dark companion: Gaia-ASOI-00376, Gaia-ASOI-00723 and Gaia-ASOI-00798.
 - **How common they are.** About 0.8% of the 595 candidates that Gaia rates at 90% or more are twin binaries (95% range 0.2 to 2.1%).
+- **The Gold sample holds up.** The Gaia team's [Gold sample](https://arxiv.org/abs/2612.06171) lists its most secure companions. The search covered 500 of them and confirmed none as a twin binary (95% limit 0.8%). All three trusted binaries are outside it.
 - **A neural network did not help.** A network trained on real spectra found 56% of the twin binaries hidden in the spectra of trusted candidates. The model-fitting search found 73% of the same cases, at the same 1% false-alarm rate. Using both together gave 72%, so the results above use the search alone.
 
 These results cover stars up to G_RVS 12, periods of 30 to 2,000 days and nearly equal stars. A star that is not flagged is not a confirmed planet host. The search for earlier reports of the three trusted binaries is incomplete, and none has been checked with a high-resolution spectrum. [docs/rvs_protocol.md](docs/rvs_protocol.md) records every test, including the ones that failed.
